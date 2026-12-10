@@ -6,127 +6,129 @@
 <!-- Política de seguridad: solo se ejecuta código propio y la página no puede conectarse a ningún servidor. -->
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#0d1117">
 <title>Sobre cifrado</title>
 <meta name="description" content="Cifra contraseñas en tu navegador y envíalas por WhatsApp en un solo enlace. AES-256-GCM, sin servidor, código abierto.">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='3' y='8' width='26' height='18' rx='3' fill='%23d6127e'/%3E%3Cpath d='M3 10l13 9 13-9' fill='none' stroke='%23fff' stroke-width='2.5'/%3E%3C/svg%3E">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%230d1117'/%3E%3Crect x='5' y='9' width='22' height='15' rx='2' fill='none' stroke='%233fb950' stroke-width='2.2'/%3E%3Cpath d='M5 11l11 7 11-7' fill='none' stroke='%233fb950' stroke-width='2.2'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
+<div class="contenedor">
 
-<section class="band top">
- <div class="wrap">
-  <h1>Sobre cifrado</h1>
-  <p class="sub">Cifra un secreto en tu navegador y envíalo en un solo enlace. La clave se la dices a la otra persona por otro canal (llamada, en persona). Esta página no puede conectarse a ningún servidor: lo impide su propia política de seguridad.</p>
+<header>
+ <h1>Sobre cifrado</h1>
+ <p>Cifra una contraseña o un dato sensible y envíalo en un solo enlace. La clave se la dices a la otra persona por otro canal. Todo ocurre en tu dispositivo: la página no puede conectarse a ningún servidor.</p>
+</header>
 
-  <div class="tool">
-   <div class="tabs" role="tablist">
-    <button role="tab" id="t-enc" aria-selected="true" type="button">Cifrar</button>
-    <button role="tab" id="t-dec" aria-selected="false" type="button">Descifrar</button>
+<div class="panel">
+ <div class="modos" role="tablist">
+  <button class="modo" role="tab" id="t-enc" aria-selected="true" type="button">🔒 Cifrar</button>
+  <button class="modo" role="tab" id="t-dec" aria-selected="false" type="button">🔓 Descifrar</button>
+ </div>
+
+ <div class="pane" id="p-enc">
+  <label class="tit" for="plain">Texto secreto</label>
+  <div class="campo">
+   <textarea id="plain" placeholder="usuario: diego / contraseña: ..." autocomplete="off" spellcheck="false"></textarea>
+  </div>
+
+  <div class="rejilla-campos">
+   <div class="campo">
+    <label for="k1">Clave compartida</label>
+    <div class="ayuda">Díctala por teléfono, nunca por el mismo chat</div>
+    <div class="fila">
+     <input id="k1" type="text" autocomplete="off" spellcheck="false" placeholder="mínimo 12 caracteres">
+     <button class="btn" id="gen" type="button">Generar</button>
+    </div>
+    <div class="meter"><i id="bar"></i></div>
+    <div class="ayuda" id="kh"></div>
    </div>
-
-   <div class="pane" id="p-enc">
-    <div>
-     <label for="plain">Texto secreto</label>
-     <textarea id="plain" placeholder="Ej.: usuario: diego / contraseña: ..." autocomplete="off" spellcheck="false"></textarea>
-    </div>
-    <div>
-     <label for="k1">Clave compartida</label>
-     <div class="row">
-      <input id="k1" type="text" autocomplete="off" spellcheck="false" placeholder="Mínimo 12 caracteres">
-      <button class="btn" id="gen" type="button">Generar clave</button>
-     </div>
-     <div class="meter"><i id="bar"></i></div>
-     <div class="hint" id="kh"></div>
-     <div class="spell" id="spell" hidden></div>
-    </div>
-    <div class="two">
-     <div>
-      <label for="ttl">Caduca en</label>
-      <select id="ttl">
-       <option value="3600000">1 hora</option>
-       <option value="86400000" selected>24 horas</option>
-       <option value="604800000">7 días</option>
-       <option value="0">Nunca</option>
-      </select>
-     </div>
-    </div>
-    <div class="row">
-     <button class="btn main" id="doEnc" type="button">Cifrar</button>
-     <button class="btn" id="clrEnc" type="button">Borrar todo</button>
-    </div>
-    <div>
-     <label>Enlace para enviar</label>
-     <div class="out" id="linkOut" data-empty="Aquí aparecerá un enlace que abre esta página con el sobre ya dentro"></div>
-    </div>
-    <div class="row">
-     <a class="btn main" id="wa" href="#" target="_blank" rel="noopener noreferrer" aria-disabled="true">Enviar por WhatsApp</a>
-     <button class="btn" id="cpLink" type="button">Copiar enlace</button>
-    </div>
-    <div class="msg" id="encMsg" aria-live="polite"></div>
-    <details>
-     <summary>Solo el bloque cifrado (sin enlace)</summary>
-     <div class="out" id="encOut" data-empty="Aquí aparecerá el bloque cifrado (empieza por SOBRE2.)"></div>
-     <div><button class="btn" id="cpEnc" type="button">Copiar bloque</button></div>
-    </details>
+   <div class="campo">
+    <label for="ttl">Caduca en</label>
+    <div class="ayuda">Pasado ese tiempo, la página se niega a abrirlo</div>
+    <select id="ttl">
+     <option value="3600000">1 hora</option>
+     <option value="86400000" selected>24 horas</option>
+     <option value="604800000">7 días</option>
+     <option value="0">Nunca</option>
+    </select>
    </div>
+  </div>
+  <div class="spell" id="spell" hidden></div>
 
-   <div class="pane" id="p-dec" hidden>
-    <div>
-     <label for="cipher">Enlace o bloque recibido</label>
-     <textarea id="cipher" placeholder="Pega aquí el enlace o el bloque que empieza por SOBRE2." autocomplete="off" spellcheck="false"></textarea>
-    </div>
-    <div>
-     <label for="k2">Clave compartida</label>
-     <input id="k2" type="password" autocomplete="off" spellcheck="false">
-    </div>
-    <div class="row">
-     <button class="btn main" id="doDec" type="button">Descifrar</button>
-     <button class="btn" id="show" type="button" disabled>Mostrar</button>
-     <button class="btn" id="cpDec" type="button">Copiar texto</button>
-     <button class="btn" id="clr" type="button">Borrar todo</button>
-    </div>
-    <div class="out veiled" id="decOut" data-empty="Aquí aparecerá el texto original (oculto hasta que pulses Mostrar)"></div>
-    <div class="msg" id="decMsg" aria-live="polite"></div>
+  <div class="botones">
+   <button class="btn main" id="doEnc" type="button">Cifrar</button>
+   <button class="btn" id="clrEnc" type="button">Limpiar</button>
+  </div>
+
+  <div class="resultado">
+   <label class="tit">Enlace para enviar</label>
+   <div class="out" id="linkOut" data-empty="Aquí aparecerá un enlace que abre esta página con el sobre ya dentro"></div>
+   <div class="botones">
+    <a class="btn main" id="wa" href="#" target="_blank" rel="noopener noreferrer" aria-disabled="true">Enviar por WhatsApp</a>
+    <button class="btn" id="cpLink" type="button">Copiar enlace</button>
    </div>
+   <div class="msg" id="encMsg" aria-live="polite"></div>
+   <details>
+    <summary>Solo el bloque cifrado (sin enlace)</summary>
+    <div class="out" id="encOut" data-empty="Aquí aparecerá el bloque cifrado (empieza por SOBRE2.)"></div>
+    <div><button class="btn" id="cpEnc" type="button">Copiar bloque</button></div>
+   </details>
   </div>
  </div>
-</section>
 
-<section class="band">
- <div class="wrap legend">
-  <div>
-   <h2>Cómo usarlo</h2>
-   <ol>
-    <li>Genera una clave y díctasela por teléfono (abajo sale deletreada).</li>
-    <li>Elige cuándo caduca, cifra y pulsa «Enviar por WhatsApp»: va un solo enlace.</li>
-    <li>La otra persona lo abre: la página ya trae el sobre dentro y solo escribe la clave.</li>
-    <li>El texto aparece oculto, se muestra a petición y se borra solo a los 60 s.</li>
-    <li>Cuando lo tenga guardado, borrad el mensaje del chat.</li>
-   </ol>
+ <div class="pane" id="p-dec" hidden>
+  <label class="tit" for="cipher">Enlace o bloque recibido</label>
+  <div class="campo">
+   <textarea id="cipher" placeholder="Pega aquí el enlace o el bloque que empieza por SOBRE2." autocomplete="off" spellcheck="false"></textarea>
   </div>
-  <div>
-   <h2>Qué hace por dentro</h2>
-   <p>Tu clave pasa por <b>PBKDF2-SHA256</b> 600 000 veces con una <b>sal</b> aleatoria y da una llave de 256 bits. El texto, junto a su caducidad, se rellena hasta múltiplos de 64 bytes y se cifra con <b>AES-256-GCM</b>, que detecta cualquier manipulación.</p>
-   <p>El sobre viaja en el enlace detrás de <code>#</code> (el <b>fragmento</b>), que el navegador no incluye en la petición al servidor. Sin la clave, el enlace no sirve.</p>
+  <div class="campo">
+   <label for="k2">Clave compartida</label>
+   <div class="ayuda">La que te han dicho por teléfono o en persona</div>
+   <input id="k2" type="password" autocomplete="off" spellcheck="false">
   </div>
-  <div class="warn">
-   <h2>Límites</h2>
+  <div class="botones">
+   <button class="btn main" id="doDec" type="button">Descifrar</button>
+   <button class="btn" id="show" type="button" disabled>Mostrar</button>
+   <button class="btn" id="cpDec" type="button">Copiar texto</button>
+   <button class="btn" id="clr" type="button">Limpiar</button>
+  </div>
+  <div class="resultado">
+   <label class="tit">Texto original</label>
+   <div class="out veiled" id="decOut" data-empty="Aparecerá oculto hasta que pulses Mostrar, y se borrará a los 60 s"></div>
+   <div class="msg" id="decMsg" aria-live="polite"></div>
+  </div>
+ </div>
+</div>
+
+<div class="panel">
+ <label class="tit">Cómo funciona</label>
+ <ol class="pasos">
+  <li>Generas una clave y se la <b>dictas por teléfono</b> (sale deletreada: «k de Kilo, m de Madrid…»).</li>
+  <li>Cifras y pulsas <b>Enviar por WhatsApp</b>: va un único enlace con el sobre dentro.</li>
+  <li>La otra persona lo abre, la página ya trae el sobre cargado y solo escribe la clave.</li>
+  <li>El texto aparece difuminado, se muestra a petición y <b>se borra solo a los 60 s</b>.</li>
+ </ol>
+ <p class="texto">Por dentro: tu clave pasa por <b>PBKDF2-SHA256</b> 600 000 veces con una sal aleatoria y se convierte en una llave de 256 bits. El texto, con su caducidad, se rellena hasta múltiplos de 64 bytes y se cifra con <b>AES-256-GCM</b>, que detecta cualquier manipulación. El sobre viaja detrás del <code>#</code> del enlace, la parte que el navegador no envía al servidor.</p>
+ <div class="aviso">
+  <span>⚠️</span>
+  <div>
+   <b>Límites.</b>
    <ul>
-    <li>La caducidad es «blanda»: esta página se niega a abrirlo, pero quien tenga la clave podría saltársela. Lo que protege de verdad es la clave.</li>
-    <li>No hay servidor, así que no puede borrar el mensaje del chat ni limitar las lecturas.</li>
-    <li>Móvil desbloqueado o con malware, o clave enviada por el mismo chat = sin protección.</li>
+    <li>Si la clave viaja por el mismo chat, no protege nada.</li>
+    <li>No hay servidor: no se autodestruye al leerlo. Borrad el mensaje del chat cuando ya esté guardado.</li>
+    <li>La caducidad es «blanda»: quien tenga la clave podría saltársela modificando el código.</li>
    </ul>
   </div>
  </div>
-</section>
+</div>
 
-<footer class="band">
- <div class="wrap">
-  <span>Código abierto · sin dependencias · sin servidor</span>
-  <a href="https://github.com/d-gomez-sec/sobre-cifrado" rel="noopener noreferrer">Ver el código en GitHub</a>
- </div>
+<footer>
+ Herramienta local y sin conexión · sin dependencias · <a href="https://github.com/d-gomez-sec/sobre-cifrado" rel="noopener noreferrer">código en GitHub</a><br>
+ <code>&gt; el secreto viaja cerrado</code>
 </footer>
 
+</div>
 <script type="module" src="app.js"></script>
 </body>
 </html>
