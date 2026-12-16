@@ -14,6 +14,22 @@ Diego elige Sobre cifrado como la herramienta que sigue al kit. A diferencia de 
 
 La ronda 0 se cierra tras dos rondas de auditoría (regla 5): 12 hallazgos, de los que 10 se aceptan y 2 se aplazan (BL-5 y BL-6, ambos B). Especificación vigente: `docs/RONDA-0.md` v3. Los hallazgos de código se miden contra ella.
 
-## Pendientes
+## 16-12-2026 · Criterios C-1 a C-15 de la ronda 0
 
-Los criterios C-1 a C-15 de `docs/RONDA-0.md` §6 esperan decisión de Diego. Al decidirlos, cada uno se convierte en una entrada fechada en este archivo.
+Diego acepta las 15 propuestas de `docs/RONDA-0.md` §6. Las de C-1, C-4 y C-8 las eligió una a una; las otras 12 como bloque de decisiones técnicas.
+
+- **C-1 Clave:** se normaliza a Unicode NFC y se recortan los espacios de los extremos. Las mayúsculas cuentan.
+- **C-2 Enlace pegado:** los saltos de línea se toleran (lectura por líneas, §2 paso 3); un espacio termina la carga.
+- **C-3 Codificación no canónica:** se rechaza (`formato`).
+- **C-4 Tamaño máximo:** 2048 bytes UTF-8 (unos 2000 caracteres; la `ñ` y las tildes ocupan 2 bytes). Fragmento máximo: 3453 caracteres.
+- **C-5 PBKDF2:** 600 000 iteraciones, fijas en SOBRE2; cambiarlas exige SOBRE3.
+- **C-6 Longitud mínima de la clave:** 12 puntos de código tras normalizar, comprobado también en el núcleo.
+- **C-7 Caducidad:** abre si `ahora ≤ caduca`, con el reloj del receptor y sin margen.
+- **C-8 Opciones de caducidad:** 1 h, 24 h (por defecto), 7 días, nunca.
+- **C-9 Humo de la página:** Playwright con Chromium en la CI.
+- **C-10 Arnés:** no se copia `tests/cargar.js`; sí la CI, el mínimo de tests y el informe JUnit.
+- **C-11 SOBRE1:** se elimina.
+- **C-12 Texto vacío:** error `vacio` en el núcleo.
+- **C-13 Puntuación o texto tras el enlace:** se ignora lo que vaya tras un espacio o tras `. , ; : ! ? ) ] } > " ' » …`.
+- **C-14 `%XX`:** se decodifica (con el alcance que fije BL-5).
+- **C-15 Mayúsculas en base32:** se aceptan; se genera en minúsculas.
