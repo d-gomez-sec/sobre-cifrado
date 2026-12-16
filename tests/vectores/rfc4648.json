@@ -1,0 +1,13 @@
+{
+  "fuente": "RFC 4648, sección 10 (Test Vectors)",
+  "nota": "Copiados tal cual. El test los compara en minúsculas y sin '=' para base32, y sin '=' para base64url (idénticos a base64 en estos vectores: no contienen '+' ni '/').",
+  "vectores": [
+    { "texto": "",       "base64": "",         "base32": "" },
+    { "texto": "f",      "base64": "Zg==",     "base32": "MY======" },
+    { "texto": "fo",     "base64": "Zm8=",     "base32": "MZXQ====" },
+    { "texto": "foo",    "base64": "Zm9v",     "base32": "MZXW6===" },
+    { "texto": "foob",   "base64": "Zm9vYg==", "base32": "MZXW6YQ=" },
+    { "texto": "fooba",  "base64": "Zm9vYmE=", "base32": "MZXW6YTB" },
+    { "texto": "foobar", "base64": "Zm9vYmFy", "base32": "MZXW6YTBOI======" }
+  ]
+}
