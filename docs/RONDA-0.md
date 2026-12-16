@@ -150,7 +150,7 @@ Ficheros versionados en `tests/vectores/`, copiados de **Wycheproof** (C2SP/wych
 | F4 | Dos cifrados del mismo texto con la misma clave → sal, IV y bloque distintos | ✚ | §2 | 🟢 |
 | F5 | Cambiar un bit en cada zona (sal, IV, cifrado, etiqueta) → `clave` | ✖ | GCM | 🟢 |
 | F6 | Sobres bien autenticados fabricados con `sellar`: `n` mayor que los datos → `formato`; `n − 64` (relleno de 64 o más) → `formato`; `n − 1` dentro del mismo bloque → abre con `n − 1` caracteres (es un sobre legítimo distinto) | ✖✚ | §2 paso 7 | ⚪ |
-| F7 | Bloque con relleno `=`, caracteres fuera del alfabeto o vacío → `formato` | ✖ | RFC 4648 | 🟢 |
+| F7 | Bloque con relleno `=` o caracteres fuera del alfabeto → `formato`; bloque vacío → `incompleto` (paso 4; fe de erratas §11) | ✖ | RFC 4648, §2 paso 4 | 🟢 |
 
 ### R · Ida y vuelta
 
@@ -288,3 +288,18 @@ Ronda 2 · carril vivo · presupuesto consumido 6/6 (2 A). Se elige la versión 
 | R2-6 | **aceptado en parte** | §4.10 reescrito; orden de `cifrar` fijado (`vacio`, `grande`, `clave-corta`). La entrada con `#s2-` y `SOBRE2.` a la vez ya es BL-3. | — |
 
 **Bloque cerrado.** Lo que sigue es código contra esta especificación, y los hallazgos se miden contra ella, no contra el prototipo.
+
+---
+
+## 11. Fe de erratas tras la ronda 1 de código
+
+La especificación sigue cerrada. Estos cambios vienen de decisiones fechadas en `DECISIONES.md` (16-12-2026) y cada uno tiene su fila y su mutación.
+
+| Dónde | Cambio | Fila |
+|---|---|---|
+| F7 | El bloque vacío es `incompleto` (manda el paso 4). | F7 |
+| §2 paso 1 | `%XX` solo dentro del fragmento, y solo bien formado. El marcador se busca con un `#` real. | L9b |
+| §2 paso 3 | Se prueban contra GCM todos los candidatos válidos y canónicos, del más largo al más corto. | L3c |
+| §2 paso 7 | UTF-8 inválido en el texto → `formato`. | F6b |
+| §2 paso 2 | `SOBRE2.` distingue mayúsculas. | F3b |
+| Matriz | Fila nueva F8 (iteraciones y AAD fijados por un descifrador independiente). | F8 |

@@ -33,6 +33,16 @@ test('L3b · enlace o bloque partido en 2 y 3 líneas y seguido de prosa → abr
   }
 });
 
+test('L3c · prosa tras el salto de línea: nunca entra en la carga, aunque complete una longitud válida (A2 ronda 1)', async () => {
+  const b = await cifrar('hola', K), u = PAGINA + '#' + aEnlace(b);
+  for (const cola of ['\nab', '\nqq', '\nabcdefg']) await abre(u + cola);
+  // 173 + 103 = 276 caracteres: longitud válida con k = 2. Debe abrir (antes daba «clave»).
+  await abre(u + '\n' + 'q'.repeat(103));
+  await abre(u + '\n' + 'q'.repeat(102) + ' fin');
+  // Bloque: 144 + 86 = 230 caracteres base64url = 172 bytes, k = 2.
+  await abre(b + '\n' + 'Q'.repeat(86));
+});
+
 test('L4 · cortar 1…101 caracteres con k = 1…5 → siempre incompleto (y 1…84 en el bloque)', { timeout: 60000 }, async () => {
   for (let k = 1; k <= 5; k++) {
     const b = await cifrar(deK(k), K), u = PAGINA + '#' + aEnlace(b);
@@ -75,6 +85,15 @@ test('L9 · fragmento con %XX → abre; % mal formado → formato', async () => 
   await error(descifrar(base + '#s2-%', K), 'formato');
 });
 
+test('L9b · %XX solo dentro del fragmento: «%» en la ruta no rompe; %23 en la ruta no es un marcador (B4 ronda 1, cierra BL-5)', async () => {
+  const f = aEnlace(await cifrar('hola', K));
+  await abre('https://x.ejemplo/100%/#' + f);
+  await abre('https://x.ejemplo/a%zz/b#' + f);
+  await abre('https://x.ejemplo/#' + f + ' es 100% seguro');
+  await error(descifrar('https://x.ejemplo/a%23' + f, K), 'formato');
+  await error(descifrar('https://x.ejemplo/a%23%73%32-' + f.slice(3), K), 'formato');
+});
+
 test('L10 · fragmento en mayúsculas → abre', async () => {
   const u = await enlace('hola');
   await abre(u.toUpperCase());
@@ -94,8 +113,11 @@ test('L11 · enlace + 8/0/1/@ → formato; bloque que termina en 8/9/0/1 → abr
   for (const c of ['@', '+', '/']) await error(descifrar(b + c, K), 'formato');
 });
 
-test('X1 · 1000 entradas aleatorias → solo errores del conjunto cerrado, nunca texto', { timeout: 120000 }, async () => {
-  const azar = n => Math.floor(Math.random() * n);
+test('X1 · 1000 entradas aleatorias (semilla fija) → solo errores del conjunto cerrado, nunca texto', { timeout: 120000 }, async () => {
+  // Generador con semilla fija (mulberry32): un fallo se reproduce igual (C6 ronda 1).
+  let semilla = 0x5eb2e;
+  const aleatorio = () => { semilla = (semilla + 0x6d2b79f5) | 0; let t = semilla; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+  const azar = n => Math.floor(aleatorio() * n);
   const de = (alf, n) => Array.from({ length: n }, () => alf[azar(alf.length)]).join('');
   const B64 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
   const todo = Array.from({ length: 128 }, (_, i) => String.fromCharCode(i)).join('') + 'ñ€🔐%#';

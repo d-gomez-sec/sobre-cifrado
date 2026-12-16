@@ -87,7 +87,7 @@ tests/nucleo.test.mjs       ← filas F, R, K, E: formato, texto, clave, caducid
 tests/enlace.test.mjs       ← filas L, X: enlaces reales y entradas aleatorias
 tests/humo.mjs              ← filas P: la página en un Chromium real (Playwright)
 tests/vectores/             ← tablas congeladas, con su SHA-256
-scripts/mutaciones.py       ← 27 mutaciones: cada una debe poner la suite en rojo
+scripts/mutaciones.py       ← 31 mutaciones: cada una debe poner la suite en rojo
 docs/RONDA-0.md             ← especificación y matriz de tests
 docs/DECISIONES.md · BACKLOG.md · PROTOCOLO-REVISION.md
 .github/workflows/          ← tests, mínimos por grupo y humo en cada push
@@ -112,16 +112,17 @@ node --test tests/*.test.mjs
 ```
 
 Cada test lleva delante el id de su fila en [`docs/RONDA-0.md`](docs/RONDA-0.md). Lo más importante que cubren:
-- los **136 vectores oficiales** de PBKDF2 y AES-GCM, incluidos 27 sobres manipulados que deben rechazarse;
+- los **126 vectores oficiales** de PBKDF2 y AES-GCM (60 + 39 + 27 sobres manipulados que deben rechazarse), más los 14 de RFC 4648;
 - un descifrador independiente (`node:crypto`) que fija las iteraciones y el AAD;
 - la clave con `ñ` escrita en Mac y en Android, y con espacios en los extremos;
 - enlaces cortados, partidos en líneas, en mayúsculas, con `%XX` o con texto detrás;
+- sobres fabricados con un texto UTF-8 partido, que deben rechazarse;
 - 1000 entradas aleatorias que solo pueden dar errores del conjunto cerrado.
 
 **Prueba de la página** en un navegador real:
 
 ```bash
-npm install --no-save playwright@1.63.0     # instala Playwright sin crear package.json ni lockfile
+npm install --no-save playwright@1.63.0     # instala Playwright sin modificar package.json ni crear lockfile
 npx playwright install chromium             # descarga el navegador
 node tests/humo.mjs
 ```

@@ -8,6 +8,7 @@
 //   relleno aleatorio hasta que 12 + n + relleno sea múltiplo de 64
 //   enlace: <página>#s2-<base32 minúsculas sin «=»> · bloque: SOBRE2.<base64url sin «=»>
 
+// ITER y AAD son parte del formato SOBRE2 (fila F8): cambiarlos no es un ajuste, es un formato nuevo (SOBRE3).
 export const ITER = 600000;                       // C-5
 export const MAX_BYTES = 2048;                    // C-4
 export const MIN_CLAVE = 12;                      // C-6
@@ -17,7 +18,7 @@ export const ALFABETO_CLAVE = 'abcdefghjkmnpqrstuvwxyz23456789'; // 31 símbolos
 const LIMITE_MUESTREO = Math.floor(256 / ALFABETO_CLAVE.length) * ALFABETO_CLAVE.length; // 248
 const AAD = new TextEncoder().encode('SOBRE2');
 const te = new TextEncoder();
-const td = new TextDecoder();
+const td = new TextDecoder('utf-8', { fatal: true });   // UTF-8 partido → error, no U+FFFD (A1 ronda 1)
 
 export const ERRORES = Object.freeze(['formato', 'incompleto', 'clave', 'caducado', 'vacio', 'grande', 'clave-corta']);
 
@@ -102,17 +103,26 @@ function empaquetar(tb, caduca) {
 
 // ---------- extracción (§2 pasos 1 a 5) ----------
 const CORTE_IGNORABLE = new Set([' ', '\t', '.', ',', ';', ':', '!', '?', ')', ']', '}', '>', '"', "'", '»', '…']);
+// «s2-» con cualquiera de sus caracteres escrito como %XX (C-14)
+const MARCA_RE = '(?:s|%73)(?:2|%32)(?:-|%2d)';
+const MARCA_EN_FRAGMENTO = new RegExp('#' + MARCA_RE, 'i');
+const MARCA_AL_PRINCIPIO = new RegExp('^' + MARCA_RE, 'i');
+// %XX bien formados → su carácter. Un «%» mal formado se queda y corta la carga.
+const sinPorcentajes = t => t.replace(/%[0-9A-Fa-f]{2}/g, x => String.fromCharCode(parseInt(x.slice(1), 16)));
 
+/**
+ * Pasos 1 a 5. Devuelve los candidatos con longitud válida y forma canónica,
+ * del más largo al más corto (paso 3: concatenaciones de las líneas 1…j).
+ */
 function extraer(entrada) {
-  let s = String(entrada);
-  // Paso 1: %XX
-  if (s.includes('%')) { try { s = decodeURIComponent(s); } catch { falla('formato'); } }
-  // Paso 2: marcador
+  const s = String(entrada);
+  // Pasos 1 y 2: el marcador se busca en el texto TAL CUAL, con un «#» real
+  // (B4 y BL-5: un %23 o un «%» suelto en la ruta no cuentan). %XX solo dentro del fragmento.
   let forma, resto;
   const t = s.replace(/^\s+/, '');
-  const m = /#s2-/i.exec(s);
-  if (m) { forma = 'b32'; resto = s.slice(m.index + 4); }
-  else if (/^s2-/i.test(t)) { forma = 'b32'; resto = t.slice(3); }
+  const m = MARCA_EN_FRAGMENTO.exec(s);
+  if (m) { forma = 'b32'; resto = sinPorcentajes(s.slice(m.index + 1)).slice(3); }
+  else if (MARCA_AL_PRINCIPIO.test(t)) { forma = 'b32'; resto = sinPorcentajes(t).slice(3); }
   else if (t.startsWith(BLOQUE)) { forma = 'b64'; resto = t.slice(BLOQUE.length); }
   else falla('formato');
   // Paso 3: carga por líneas
@@ -131,23 +141,25 @@ function extraer(entrada) {
   const ancho = forma === 'b32' ? 5 : 6;
   const decod = txt => decodificar(forma === 'b32' ? txt.toLowerCase() : txt, forma === 'b32' ? B32 : B64, ancho);
   const restoImposible = c => forma === 'b32' ? [1, 3, 6].includes(c % 8) : c % 4 === 1;
-  let elegida = null;
+  const validos = [];
   for (let j = tramos.length; j >= 1; j--) {
     const c = tramos.slice(0, j).join('');
-    if (!restoImposible(c.length) && largoValido(decod(c).bytes.length)) { elegida = c; break; }
+    if (restoImposible(c.length)) continue;
+    const d = decod(c);
+    if (largoValido(d.bytes.length)) validos.push(d);
   }
   // Paso 4: longitud
-  if (elegida === null) falla('incompleto');
+  if (validos.length === 0) falla('incompleto');
   // Paso 5: forma canónica (bits sobrantes a 0)
-  const { bytes, sobrante } = decod(elegida);
-  if (sobrante !== 0) falla('formato');
-  return bytes;
+  const candidatos = validos.filter(d => d.sobrante === 0).map(d => d.bytes);
+  if (candidatos.length === 0) falla('formato');
+  return candidatos;
 }
 
 /** Bloque SOBRE2. → fragmento s2-… */
-export const aEnlace = bloque => MARCA + b32(extraer(bloque));
+export const aEnlace = bloque => MARCA + b32(extraer(bloque)[0]);
 /** Enlace, fragmento o bloque → bloque SOBRE2. canónico. */
-export const deEnlace = entrada => BLOQUE + b64u(extraer(entrada));
+export const deEnlace = entrada => BLOQUE + b64u(extraer(entrada)[0]);
 
 // ---------- API ----------
 /** Cifra. Errores, en este orden: vacio, grande, clave-corta. ttl en ms (0 = nunca). */
@@ -168,14 +180,22 @@ export async function cifrar(texto, clave, ttl = 0, ahora = Date.now()) {
 
 /** Descifra un enlace, fragmento o bloque. Errores: formato, incompleto, clave, caducado. */
 export async function descifrar(entrada, clave, ahora = Date.now()) {
-  const todo = extraer(entrada);                                        // pasos 1-5
-  const llave = await derivar(normalizar(clave), todo.subarray(0, 16), ITER, 32);
-  const plano = await abrir(llave, todo.subarray(16, 28), AAD, todo.subarray(28)); // paso 6
+  const candidatos = extraer(entrada);                                  // pasos 1-5
+  // Todos los candidatos empiezan por la misma sal e IV: una sola derivación.
+  const llave = await derivar(normalizar(clave), candidatos[0].subarray(0, 16), ITER, 32);
+  let plano = null;
+  for (const todo of candidatos) {                                      // paso 6
+    try { plano = await abrir(llave, todo.subarray(16, 28), AAD, todo.subarray(28)); break; }
+    catch (e) { if (e.code !== 'clave') throw e; }
+  }
+  if (plano === null) falla('clave');
   const dv = new DataView(plano.buffer, plano.byteOffset, plano.byteLength);
   const caduca = Number(dv.getBigUint64(0)), n = dv.getUint32(8);
   if (12 + n > plano.length || plano.length !== Math.ceil((12 + n) / 64) * 64) falla('formato'); // paso 7
+  let texto;
+  try { texto = td.decode(plano.subarray(12, 12 + n)); } catch { falla('formato'); }  // paso 7: UTF-8 válido
   if (caduca && ahora > caduca) falla('caducado', { caduca });           // paso 8
-  return { texto: td.decode(plano.subarray(12, 12 + n)), caduca };
+  return { texto, caduca };
 }
 
 // ---------- claves ----------

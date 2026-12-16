@@ -55,7 +55,7 @@ test('F6 · sobre fabricado: n > datos → formato; n − 64 → formato; n − 
   assert.equal(r.texto, '012345678');
 });
 
-test('F7 · relleno «=» o caracteres fuera del alfabeto → formato; bloque vacío → incompleto (§2 paso 4)', async () => {
+test('F7 · bloque con «=» o caracteres fuera del alfabeto → formato; bloque vacío → incompleto (paso 4 manda, DECISIONES)', async () => {
   const b = await cifrar('hola', K);
   await error(descifrar(b + '=', K), 'formato');
   await error(descifrar('SOBRE2.@@@@', K), 'formato');
@@ -73,6 +73,18 @@ test('F8 · formato fijado: un descifrador independiente (node:crypto) con 600 0
   const p = Buffer.concat([d.update(raw.subarray(28, raw.length - 16)), d.final()]);
   assert.equal(p.readUInt32BE(8), 4);
   assert.equal(p.subarray(12, 16).toString('utf8'), 'hola');
+});
+
+test('F6b · n − 1 que parte un carácter UTF-8 multibyte → formato, nunca U+FFFD (A1 ronda 1, cierra BL-6)', async () => {
+  const tb = te.encode('contraseña');                                  // la «ñ» ocupa los bytes 8 y 9
+  await error(descifrar(await fabricar(plano(tb, 9, 64)), K), 'formato');
+  assert.equal((await descifrar(await fabricar(plano(tb, 8, 64)), K)).texto, 'contrase');   // corte limpio: legítimo
+});
+
+test('F3b · prefijo de bloque en minúsculas («sobre2.») → formato (DECISIONES, B3 ronda 1)', async () => {
+  const b = await cifrar('hola', K);
+  await error(descifrar('sobre2.' + b.slice(7), K), 'formato');
+  await error(descifrar('Sobre2.' + b.slice(7), K), 'formato');
 });
 
 // ---------- R · ida y vuelta ----------

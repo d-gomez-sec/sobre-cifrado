@@ -27,7 +27,7 @@ jobs:
       # empieza por el id de su fila de la matriz (docs/RONDA-0.md): se exige un
       # mínimo por grupo, para que borrar un archivo o un grupo no pase en verde.
       - run: |
-          for g in T:8 F:8 R:5 K:7 E:4 L:11 X:1; do
+          for g in T:8 F:10 R:5 K:7 E:4 L:13 X:1; do
             n=$(grep -c "<testcase name=\"${g%%:*}[0-9]" resultados.xml || true)
             echo "grupo ${g%%:*}: $n tests (mínimo ${g##*:})"
             test "$n" -ge "${g##*:}"
@@ -39,7 +39,7 @@ jobs:
           path: resultados.xml
       # 2. Página (P) en un Chromium real, C-9. Versión exacta: sin lockfile,
       # una versión nueva podría cambiar el resultado sin tocar el repo.
-      # --no-save: no crea package-lock.json; node_modules/ está en .gitignore.
+      # --no-save: no modifica package.json ni crea package-lock.json; node_modules/ está en .gitignore.
       - run: npm install --no-save --no-audit --no-fund playwright@1.63.0
       - run: npx playwright install --with-deps chromium
       - run: node tests/humo.mjs
