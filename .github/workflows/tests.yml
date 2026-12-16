@@ -23,15 +23,14 @@ jobs:
           --test-reporter=spec --test-reporter-destination=stdout
           --test-reporter=junit --test-reporter-destination=resultados.xml
           tests/*.test.mjs
-      # node --test sale con 0 si no encuentra ningún archivo de test. Cada test
-      # empieza por el id de su fila de la matriz (docs/RONDA-0.md): se exige un
-      # mínimo por grupo, para que borrar un archivo o un grupo no pase en verde.
+      # Lista EXACTA de filas (R3-5): cada test empieza por el id de su fila de
+      # docs/RONDA-0.md, y tests/filas.txt los enumera todos. Borrar, renombrar o
+      # duplicar un test cambia la lista y pone esto en rojo; un mínimo no lo vería.
+      # Si se añade una fila a propósito, se añade también a tests/filas.txt.
       - run: |
-          for g in T:8 F:10 R:5 K:7 E:4 L:13 X:1; do
-            n=$(grep -c "<testcase name=\"${g%%:*}[0-9]" resultados.xml || true)
-            echo "grupo ${g%%:*}: $n tests (mínimo ${g##*:})"
-            test "$n" -ge "${g##*:}"
-          done
+          grep -oP '<testcase name="\K[A-Z][0-9]+[a-z]?(?= ·)' resultados.xml | sort > ejecutadas.txt
+          diff -u tests/filas.txt ejecutadas.txt
+          echo "filas ejecutadas: $(wc -l < ejecutadas.txt) = tests/filas.txt"
       - uses: actions/upload-artifact@v4
         if: always()
         with:

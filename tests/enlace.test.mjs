@@ -1,7 +1,7 @@
 // Filas L (enlace) y X (robustez).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { cifrar, descifrar, aEnlace, ERRORES } from '../crypto.js';
+import { cifrar, descifrar, aEnlace, deEnlace, ERRORES } from '../crypto.js';
 import { K, PAGINA, error, enlace, deK } from './apoyo.mjs';
 
 const abre = async (entrada, texto = 'hola') => assert.equal((await descifrar(entrada, K)).texto, texto);
@@ -33,14 +33,48 @@ test('L3b · enlace o bloque partido en 2 y 3 líneas y seguido de prosa → abr
   }
 });
 
-test('L3c · prosa tras el salto de línea: nunca entra en la carga, aunque complete una longitud válida (A2 ronda 1)', async () => {
+/** Cola de prosa (una sola letra repetida) que lleva la carga a la siguiente longitud válida y canónica. */
+function colaQueCompleta(carga, forma) {
+  const ancho = forma === 'b32' ? 5 : 6, imposible = c => forma === 'b32' ? [1, 3, 6].includes(c % 8) : c % 4 === 1;
+  for (let m = 1; m < 300; m++) {
+    const c = carga.length + m, bytes = Math.floor(c * ancho / 8);
+    // los bits sobrantes (≤ 4) caben en los ceros finales de «q» (10000) y «Q» (010000)
+    if (!imposible(c) && bytes >= 108 && (bytes - 44) % 64 === 0 && (c * ancho) % 8 <= 4) return m;
+  }
+  throw new Error('no hay cola posible');
+}
+
+test('L3c · prosa tras el salto de línea: nunca entra en la carga, aunque complete una longitud válida (A2 y R3-2)', async () => {
   const b = await cifrar('hola', K), u = PAGINA + '#' + aEnlace(b);
   for (const cola of ['\nab', '\nqq', '\nabcdefg']) await abre(u + cola);
-  // 173 + 103 = 276 caracteres: longitud válida con k = 2. Debe abrir (antes daba «clave»).
-  await abre(u + '\n' + 'q'.repeat(103));
-  await abre(u + '\n' + 'q'.repeat(102) + ' fin');
-  // Bloque: 144 + 86 = 230 caracteres base64url = 172 bytes, k = 2.
-  await abre(b + '\n' + 'Q'.repeat(86));
+  // Cola calculada, no escrita a mano: si cambia el largo del sobre, sigue cayendo en longitud válida.
+  const mb32 = colaQueCompleta(aEnlace(b).slice(3), 'b32'), mb64 = colaQueCompleta(b.slice(7), 'b64');
+  assert.equal(Math.floor((aEnlace(b).length - 3 + mb32) * 5 / 8), 172, 'la cola base32 debe dar 172 bytes (k = 2)');
+  assert.equal(Math.floor((b.length - 7 + mb64) * 6 / 8), 172, 'la cola base64url debe dar 172 bytes (k = 2)');
+  await abre(u + '\n' + 'q'.repeat(mb32));                    // 'q' = 16 = 10000: bits sobrantes a 0, canónica
+  await abre(u + '\n' + 'q'.repeat(mb32 - 1) + ' fin');
+  await abre(b + '\n' + 'Q'.repeat(mb64));
+});
+
+test('L3d · sin clave no se elige: aEnlace/deEnlace con más de un candidato → formato; descifrar abre (P1, R3-1)', async () => {
+  const b = await cifrar('hola', K), u = PAGINA + '#' + aEnlace(b);
+  const cola = '\n' + 'q'.repeat(colaQueCompleta(aEnlace(b).slice(3), 'b32'));
+  assert.throws(() => deEnlace(u + cola), e => e.code === 'formato');
+  assert.throws(() => aEnlace(b + '\n' + 'Q'.repeat(colaQueCompleta(b.slice(7), 'b64'))), e => e.code === 'formato');
+  await abre(u + cola);
+  assert.equal(deEnlace(u), b);                                // un solo candidato: ida y vuelta intacta
+  // Enlace partido justo en una frontera de 64 bytes: el prefijo también es válido.
+  // «El más corto» devolvería medio sobre; descifrar lo abre entero.
+  for (let i = 0; i < 64; i++) {
+    const t = 'x'.repeat(60), f = aEnlace(await cifrar(t, K)).slice(3);   // 276 caracteres, k = 2
+    const prefijo = f.slice(0, 173);
+    if ('abcdefghijklmnopqrstuvwxyz234567'.indexOf(prefijo.at(-1)) & 1) continue;   // prefijo no canónico: no hay ambigüedad
+    const partido = 's2-' + prefijo + '\n' + f.slice(173);
+    assert.throws(() => deEnlace(partido), e => e.code === 'formato');
+    assert.equal((await descifrar(partido, K)).texto, t);
+    return;
+  }
+  assert.fail('no salió ningún prefijo canónico en 64 intentos');
 });
 
 test('L4 · cortar 1…101 caracteres con k = 1…5 → siempre incompleto (y 1…84 en el bloque)', { timeout: 60000 }, async () => {

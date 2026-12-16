@@ -62,7 +62,7 @@ test('T5 · base64url RFC 4648 §10 (sin «=»)', () => {
   for (const v of rfc) assert.equal(b64u(te.encode(v.texto)), v.base64.replace(/=+$/, ''), JSON.stringify(v.texto));
 });
 
-test('T4/T5 · ida y vuelta entre bloque y enlace', async () => {
+test('T5b · ida y vuelta entre bloque y enlace', async () => {
   const { cifrar } = await import('../crypto.js');
   const b = await cifrar('hola', 'abcd-efgh-jkmn-pqrs-tuvw');
   assert.equal(deEnlace(aEnlace(b)), b);

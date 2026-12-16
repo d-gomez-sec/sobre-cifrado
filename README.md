@@ -87,7 +87,7 @@ tests/nucleo.test.mjs       ← filas F, R, K, E: formato, texto, clave, caducid
 tests/enlace.test.mjs       ← filas L, X: enlaces reales y entradas aleatorias
 tests/humo.mjs              ← filas P: la página en un Chromium real (Playwright)
 tests/vectores/             ← tablas congeladas, con su SHA-256
-scripts/mutaciones.py       ← 31 mutaciones: cada una debe poner la suite en rojo
+scripts/mutaciones.py       ← 32 mutaciones: cada una debe poner la suite en rojo
 docs/RONDA-0.md             ← especificación y matriz de tests
 docs/DECISIONES.md · BACKLOG.md · PROTOCOLO-REVISION.md
 .github/workflows/          ← tests, mínimos por grupo y humo en cada push

@@ -43,6 +43,7 @@ MUTACIONES = [
     ("M29", "crypto.js", "catch (e) { if (e.code !== 'clave') throw e; }", "catch (e) { if (e.code !== 'clave') throw e; break; }", "enlace", "L3c", "solo se prueba el candidato más largo (A2 ronda 1)"),
     ("M30", "crypto.js", "  const s = String(entrada);\n  // Pasos 1 y 2", "  const s = sinPorcentajes(String(entrada));\n  // Pasos 1 y 2", "enlace", "L9b", "un %23 de la ruta cuenta como marcador (B4 ronda 1)"),
     ("M31", "crypto.js", "else if (t.startsWith(BLOQUE))", "else if (t.toUpperCase().startsWith(BLOQUE))", "nucleo", "F3b", "prefijo de bloque sin distinguir mayúsculas (B3 ronda 1)"),
+    ("M32", "crypto.js", "  if (c.length !== 1) falla('formato');\n", "", "enlace", "L3d", "deEnlace elige un candidato sin autenticarlo (R3-1, P1)"),
     ("M23", "app.js", "$('decOut').textContent = r.texto;", "$('decOut').textContent = r.text;", "humo", None, "la interfaz no muestra el texto descifrado"),
     ("M24", "index.html", "connect-src 'none'", "connect-src *", "humo", None, "CSP que permite peticiones (sin connect-src basta default-src 'none')"),
     ("M25", "app.js", "    $('plain').value = '';\n    say($('encMsg'), `Listo", "    say($('encMsg'), `Listo", "humo", None, "el texto original se queda en el campo tras cifrar"),

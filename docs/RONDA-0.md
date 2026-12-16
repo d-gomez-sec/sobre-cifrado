@@ -39,7 +39,7 @@ El núcleo es un módulo ES sin DOM ni red, importable desde Node ≥ 20. Para q
 | `abrir(llave, iv, aad, sellado)` | ídem | `datos` | `clave` si la etiqueta no cuadra |
 | `cifrar(texto, clave, ttl, ahora)` | texto, texto, ms (0 = nunca), ms | `"SOBRE2." + base64url` | en este orden: `vacio`, `grande`, `clave-corta` (R2-6) |
 | `descifrar(entrada, clave, ahora)` | enlace, fragmento o bloque; texto; ms | `{ texto, caduca }` | `formato`, `incompleto`, `clave`, `caducado` |
-| `aEnlace(bloque)` / `deEnlace(entrada)` | — | fragmento `s2-…` ↔ bloque | `formato` |
+| `aEnlace(bloque)` / `deEnlace(entrada)` | — | fragmento `s2-…` ↔ bloque | `formato`, también si hay más de un candidato (P1) |
 | `generarClave(aleatorio?)` | fuente de bytes opcional (para tests) | `xxxx-xxxx-xxxx-xxxx-xxxx` con el alfabeto de claves | — |
 
 **Conjunto cerrado de errores:** `formato`, `incompleto`, `clave`, `caducado`, `vacio`, `grande`, `clave-corta`. Cualquier otra excepción que salga del núcleo es un fallo.
@@ -52,18 +52,27 @@ El núcleo es un módulo ES sin DOM ni red, importable desde Node ≥ 20. Para q
 
 `abcdefghjkmnpqrstuvwxyz23456789`: 31 símbolos, que son `a–z` sin `i`, `l` ni `o`, más `2–9` (sin `0` ni `1`). Muestreo sin sesgo: se descarta todo byte ≥ `floor(256/31)·31 = 248`. Expresión regular exacta: `^([a-hjkmnp-z2-9]{4}-){4}[a-hjkmnp-z2-9]{4}$`.
 
-### Extracción y comprobaciones de `descifrar`, en este orden (A1, B2, B3)
+### Propiedad P1 (escrita tras la ronda 2 de código)
 
-1. **Decodificar `%XX`** si los hay (`decodeURIComponent`; si falla → `formato`).
-2. **Localizar el marcador:** `#s2-`, `s2-` al principio, o `SOBRE2.` al principio. Para `s2-` no se distinguen mayúsculas. Sin marcador → `formato`. Cualquier otro prefijo o versión → `formato`, antes de hacer ninguna cuenta.
+**Ningún camino devuelve un texto o un sobre elegido entre varios candidatos sin que GCM lo haya autenticado.** Los pasos 3 a 5 pueden dejar más de un candidato posible (un enlace partido en líneas, o prosa debajo). Solo la etiqueta de GCM sabe cuál es el auténtico, y GCM necesita la clave. Por eso:
+
+- `descifrar` prueba los candidatos contra GCM (paso 6) y abre el primero que se autentica;
+- `aEnlace` y `deEnlace` no tienen clave y **no eligen**: con más de un candidato → `formato`.
+
+Quien cambie el paso 3 tiene que mantener P1. Filas L3c y L3d; mutaciones M29 y M32.
+
+### Extracción y comprobaciones de `descifrar`, en este orden (A1, B2, B3; texto vigente tras la ronda 1 de código)
+
+1. **Localizar el marcador en el texto tal cual:** un `#` real seguido de `s2-`, o `s2-` al principio, o `SOBRE2.` al principio. Para `s2-` no se distinguen mayúsculas, y cualquiera de sus tres caracteres puede venir como `%XX` (`%73%32-`). `SOBRE2.` sí distingue mayúsculas (F3b). Un `%23` no es un `#`. Sin marcador → `formato`. Cualquier otro prefijo o versión → `formato`, antes de hacer ninguna cuenta.
+2. **Decodificar `%XX` solo detrás del marcador `s2-`**, y solo cuando está bien formado (`%` + dos cifras hexadecimales). Un `%` mal formado se queda como está y corta la carga en el paso 3. La ruta de la URL no se toca: un `%` suelto en ella no afecta (L9b).
 3. **Tomar la carga.** El alfabeto de la carga depende del marcador: **base32** (sin distinguir mayúsculas) tras `s2-`, **base64url** (`A–Z a–z 0–9 - _`) tras `SOBRE2.`.
-   - **Por líneas (R2-2):** la carga se lee línea a línea. Cada línea aporta el tramo de caracteres del alfabeto con el que empieza (la primera, desde el marcador). Si un tramo termina antes del final de su línea, esa línea es la última que se lee.
-   - **Elección:** de las concatenaciones de las líneas 1…j, se toma la **j más grande cuya longitud sea válida** (paso 4). Si ninguna lo es, se sigue con la concatenación completa, que dará `incompleto`. Así, un enlace partido por el ajuste de línea se reconstruye entero, y la prosa de la línea siguiente queda fuera.
+   - **Por líneas (R2-2):** la carga se lee línea a línea. Cada línea aporta el tramo de caracteres del alfabeto con el que empieza (la primera, desde el marcador). Si un tramo termina antes del final de su línea, esa línea es la última que se lee. Una línea vacía, o que no empieza por carga, termina la lectura.
+   - **Candidatos:** las concatenaciones de las líneas 1…j que superan los pasos 4 y 5, de la más larga a la más corta. La elección entre ellas la hace GCM en el paso 6 (P1).
    - **Fin del tramo:** si el carácter que corta el tramo es un espacio, un tabulador o uno de `. , ; : ! ? ) ] } > " ' » …`, lo que sigue se ignora. Si es cualquier otro carácter **ajeno al alfabeto de esa forma** (en base32: `0`, `1`, `8`, `9`, `@`, `+`…; en base64url: `@`, `+`, `/`, `=`…), pegado al tramo → `formato` (R2-1).
-4. **Longitud → `incompleto`.** Si el número de caracteres tiene un resto imposible (base32: 1, 3 o 6 módulo 8; base64url: 1 módulo 4), o si el binario decodificado no mide `28 + 64·k + 16` con `k ≥ 1` → `incompleto`. **Todo problema de longitud es `incompleto`**, así que cortar el enlace da el mismo error sea cual sea `k`.
-5. **Codificación canónica → `formato`.** Los bits sobrantes del último carácter tienen que ser 0. Esto se comprueba después de la longitud, porque un enlace cortado deja bits sobrantes que no son 0 y no debe dar `formato`.
-6. **GCM → `clave`.**
-7. **Coherencia interna → `formato`:** `12 + n ≤ datos` y `datos = 64·⌈(12 + n)/64⌉`, es decir, un relleno entre 0 y 63.
+4. **Longitud → `incompleto`.** Si ningún candidato tiene una longitud posible (base32: resto 1, 3 o 6 módulo 8; base64url: resto 1 módulo 4) que decodifique a `28 + 64·k + 16` bytes con `k ≥ 1` → `incompleto`. **Todo problema de longitud es `incompleto`**, así que cortar el enlace da el mismo error sea cual sea `k`.
+5. **Codificación canónica → `formato`.** Los bits sobrantes del último carácter tienen que ser 0; los candidatos que no lo cumplen se descartan. Si había candidatos de longitud válida y ninguno es canónico → `formato`. Esto se comprueba después de la longitud, porque un enlace cortado deja bits sobrantes que no son 0 y no debe dar `formato`.
+6. **GCM → `clave`.** Una sola derivación de la llave (todos los candidatos comparten la sal y el IV). Se prueban los candidatos en orden y abre el primero que se autentica. Si no se autentica ninguno → `clave`.
+7. **Coherencia interna → `formato`:** `12 + n ≤ datos`, `datos = 64·⌈(12 + n)/64⌉` (relleno entre 0 y 63) y el texto es UTF-8 válido (F6b).
 8. **Caducidad → `caducado`.**
 
 **Residuo conocido de L4:** si un corte quita exactamente 64·j bytes (102 o 103 caracteres base32 por cada 64 bytes), la longitud vuelve a ser válida. Entonces el resultado es `formato` (si los bits sobrantes no son 0) o `clave` (si lo son). Pasa solo con cortes de 102 o 103 caracteres por cada 64 bytes, y queda documentado en lugar de resuelto.
@@ -303,3 +312,5 @@ La especificación sigue cerrada. Estos cambios vienen de decisiones fechadas en
 | §2 paso 7 | UTF-8 inválido en el texto → `formato`. | F6b |
 | §2 paso 2 | `SOBRE2.` distingue mayúsculas. | F3b |
 | Matriz | Fila nueva F8 (iteraciones y AAD fijados por un descifrador independiente). | F8 |
+
+Tras la ronda 2 de código (cierre del bloque), los pasos 1, 2, 3, 5, 6 y 7 de §2 se han reescrito con este texto, para no depender de esta tabla (R3-3), y se ha añadido la propiedad P1 (R3-1).

@@ -113,6 +113,11 @@ const sinPorcentajes = t => t.replace(/%[0-9A-Fa-f]{2}/g, x => String.fromCharCo
 /**
  * Pasos 1 a 5. Devuelve los candidatos con longitud válida y forma canónica,
  * del más largo al más corto (paso 3: concatenaciones de las líneas 1…j).
+ *
+ * PROPIEDAD P1 (§2): ningún camino devuelve un sobre o un texto elegido entre
+ * varios candidatos sin que GCM lo haya autenticado. `descifrar` prueba los
+ * candidatos contra GCM; `aEnlace` y `deEnlace` no tienen clave y por eso no
+ * eligen: si hay más de un candidato, `formato`.
  */
 function extraer(entrada) {
   const s = String(entrada);
@@ -156,10 +161,16 @@ function extraer(entrada) {
   return candidatos;
 }
 
+/** Candidato único o `formato`: sin clave no se puede elegir (P1, R3-1). */
+function unico(entrada) {
+  const c = extraer(entrada);
+  if (c.length !== 1) falla('formato');
+  return c[0];
+}
 /** Bloque SOBRE2. → fragmento s2-… */
-export const aEnlace = bloque => MARCA + b32(extraer(bloque)[0]);
+export const aEnlace = bloque => MARCA + b32(unico(bloque));
 /** Enlace, fragmento o bloque → bloque SOBRE2. canónico. */
-export const deEnlace = entrada => BLOQUE + b64u(extraer(entrada)[0]);
+export const deEnlace = entrada => BLOQUE + b64u(unico(entrada));
 
 // ---------- API ----------
 /** Cifra. Errores, en este orden: vacio, grande, clave-corta. ttl en ms (0 = nunca). */
