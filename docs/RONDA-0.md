@@ -1,6 +1,6 @@
 # Ronda 0 · Especificación de Sobre cifrado
 
-Fecha: 16-12-2026 · Carril: **vivo** (regla 0) · Estado: **v2, tras la ronda 1 de auditoría** (respuesta en §9)
+Fecha: 16-12-2026 · Carril: **vivo** (regla 0) · Estado: **v3 · bloque de especificación cerrado** (regla 5; respuestas en §9 y §10)
 
 Esta ronda fija qué hace la herramienta, qué entradas recibe en la vida real, qué cuenta como salida incorrecta y con qué tests se demuestra. No se discute el alcance (regla 0): si una fila cambia de resultado según la opinión de alguien, está marcada como **C-n** y se decide en `DECISIONES.md`.
 
@@ -37,7 +37,7 @@ El núcleo es un módulo ES sin DOM ni red, importable desde Node ≥ 20. Para q
 | `derivar(clave, sal, iteraciones, bytes)` | texto **sin normalizar**, `Uint8Array`, entero, entero | `Uint8Array` (PBKDF2-HMAC-SHA256 sobre los bytes UTF-8 de `clave`, tal cual) | — |
 | `sellar(llave, iv, aad, datos)` | bytes de 32, 12, n, m | `cifrado ‖ etiqueta(16)` (AES-256-GCM) | — |
 | `abrir(llave, iv, aad, sellado)` | ídem | `datos` | `clave` si la etiqueta no cuadra |
-| `cifrar(texto, clave, ttl, ahora)` | texto, texto, ms (0 = nunca), ms | `"SOBRE2." + base64url` | `vacio`, `grande`, `clave-corta` |
+| `cifrar(texto, clave, ttl, ahora)` | texto, texto, ms (0 = nunca), ms | `"SOBRE2." + base64url` | en este orden: `vacio`, `grande`, `clave-corta` (R2-6) |
 | `descifrar(entrada, clave, ahora)` | enlace, fragmento o bloque; texto; ms | `{ texto, caduca }` | `formato`, `incompleto`, `clave`, `caducado` |
 | `aEnlace(bloque)` / `deEnlace(entrada)` | — | fragmento `s2-…` ↔ bloque | `formato` |
 | `generarClave(aleatorio?)` | fuente de bytes opcional (para tests) | `xxxx-xxxx-xxxx-xxxx-xxxx` con el alfabeto de claves | — |
@@ -56,16 +56,17 @@ El núcleo es un módulo ES sin DOM ni red, importable desde Node ≥ 20. Para q
 
 1. **Decodificar `%XX`** si los hay (`decodeURIComponent`; si falla → `formato`).
 2. **Localizar el marcador:** `#s2-`, `s2-` al principio, o `SOBRE2.` al principio. Para `s2-` no se distinguen mayúsculas. Sin marcador → `formato`. Cualquier otro prefijo o versión → `formato`, antes de hacer ninguna cuenta.
-3. **Tomar la carga:** la secuencia más larga de caracteres del alfabeto (base32 sin distinguir mayúsculas, o base64url) y saltos de línea (`\r`, `\n`), que se eliminan. La carga termina en el primer carácter que no sea de ese conjunto:
-   - si es un espacio, un tabulador o uno de `. , ; : ! ? ) ] } > " ' » …`, lo que sigue **se ignora**;
-   - si es cualquier otro carácter (`0`, `1`, `8`, `9`, `@`…) pegado a la carga → `formato`.
+3. **Tomar la carga.** El alfabeto de la carga depende del marcador: **base32** (sin distinguir mayúsculas) tras `s2-`, **base64url** (`A–Z a–z 0–9 - _`) tras `SOBRE2.`.
+   - **Por líneas (R2-2):** la carga se lee línea a línea. Cada línea aporta el tramo de caracteres del alfabeto con el que empieza (la primera, desde el marcador). Si un tramo termina antes del final de su línea, esa línea es la última que se lee.
+   - **Elección:** de las concatenaciones de las líneas 1…j, se toma la **j más grande cuya longitud sea válida** (paso 4). Si ninguna lo es, se sigue con la concatenación completa, que dará `incompleto`. Así, un enlace partido por el ajuste de línea se reconstruye entero, y la prosa de la línea siguiente queda fuera.
+   - **Fin del tramo:** si el carácter que corta el tramo es un espacio, un tabulador o uno de `. , ; : ! ? ) ] } > " ' » …`, lo que sigue se ignora. Si es cualquier otro carácter **ajeno al alfabeto de esa forma** (en base32: `0`, `1`, `8`, `9`, `@`, `+`…; en base64url: `@`, `+`, `/`, `=`…), pegado al tramo → `formato` (R2-1).
 4. **Longitud → `incompleto`.** Si el número de caracteres tiene un resto imposible (base32: 1, 3 o 6 módulo 8; base64url: 1 módulo 4), o si el binario decodificado no mide `28 + 64·k + 16` con `k ≥ 1` → `incompleto`. **Todo problema de longitud es `incompleto`**, así que cortar el enlace da el mismo error sea cual sea `k`.
 5. **Codificación canónica → `formato`.** Los bits sobrantes del último carácter tienen que ser 0. Esto se comprueba después de la longitud, porque un enlace cortado deja bits sobrantes que no son 0 y no debe dar `formato`.
 6. **GCM → `clave`.**
 7. **Coherencia interna → `formato`:** `12 + n ≤ datos` y `datos = 64·⌈(12 + n)/64⌉`, es decir, un relleno entre 0 y 63.
 8. **Caducidad → `caducado`.**
 
-**Residuo conocido de L4:** si un corte quita exactamente 64·j bytes, la longitud vuelve a ser válida. Entonces el resultado es `formato` (si los bits sobrantes no son 0) o `clave` (si lo son). Pasa solo con cortes de 102 o 103 caracteres por cada 64 bytes, y queda documentado en lugar de resuelto.
+**Residuo conocido de L4:** si un corte quita exactamente 64·j bytes (102 o 103 caracteres base32 por cada 64 bytes), la longitud vuelve a ser válida. Entonces el resultado es `formato` (si los bits sobrantes no son 0) o `clave` (si lo son). Pasa solo con cortes de 102 o 103 caracteres por cada 64 bytes, y queda documentado en lugar de resuelto.
 
 ### Formato SOBRE2
 
@@ -118,7 +119,7 @@ Es incorrecta cualquier salida en la que:
 7. El texto descifrado sigue en pantalla pasados 60 s, o el original sigue en el campo después de cifrar.
 8. El núcleo lanza una excepción que no es del conjunto cerrado.
 9. Dos codificaciones distintas del mismo binario se aceptan como el mismo sobre (codificación no canónica, C-3). Si se aceptan mayúsculas (C-15), no cuentan como codificación distinta.
-10. Un sobre fabricado se abre y devuelve un texto cortado, porque `n` no cuadra con el relleno (B2).
+10. Se abre un sobre cuyo `n` no cuadra con el relleno (más de 63 bytes de relleno o `n` mayor que los datos), y se devuelve un texto cortado (B2). Un `n` distinto pero coherente es un sobre legítimo distinto (F6).
 
 ---
 
@@ -188,13 +189,14 @@ Ficheros versionados en `tests/vectores/`, copiados de **Wycheproof** (C2SP/wych
 | L1 | URL completa, solo `#s2-…`, solo `s2-…` o el bloque `SOBRE2.…` → abren | ✚ | §2 | 🟢 |
 | L2 | `?utm=x` u otra ruta delante del `#` → abre (solo cuenta el fragmento) | ✚ | §2 | 🟢 |
 | L3 | Saltos de línea dentro del enlace → abre. Un espacio dentro → lo que sigue se ignora → `incompleto` | ✚✖ | C-2, §2 paso 3 | 🔴 (`formato`) |
-| L4 | Cortar 1, 2, 3… 101 caracteres del final con k = 1, 2, 3, 4 y 5 (los cinco restos válidos: 5, 4, 2, 0, 7) → `incompleto` siempre, **nunca** `formato` ni `clave`. Lo mismo con el bloque `SOBRE2.` | ✖ | §2 paso 4, §4.4 | 🔴 (`clave` siempre) |
+| L3b | Enlace partido en 2 y en 3 líneas y seguido de `⏎que tal` o `⏎gracias!` → abre; lo mismo con el bloque `SOBRE2.` | ✚ | §2 paso 3 (R2-2) | 🔴 |
+| L4 | Cortar 1, 2, 3… 101 caracteres del final con k = 1, 2, 3, 4 y 5 (los cinco restos válidos: 5, 4, 2, 0, 7) → `incompleto` siempre en ese rango, ni `formato` ni `clave` (fuera de él está el residuo de §2). Lo mismo con el bloque `SOBRE2.` | ✖ | §2 paso 4, §4.4 | 🔴 (`clave` siempre) |
 | L5 | base32 no canónico (`mz` en lugar de `my`) → `formato` | ✖ | C-3 | 🔴 (lo acepta) |
 | L6 | Restos imposibles (base32: 1, 3, 6 módulo 8; base64url: 1 módulo 4) → `incompleto` | ✖ | §2 paso 4 | 🔴 (`clave`) |
 | L8 | Enlace seguido de `.`, `,`, `)`, `»` o `…`, o de un espacio y más texto → abre | ✚ | C-13 | 🟢 |
 | L9 | Fragmento con `%XX` (todo o parte, incluido `%73%32-`) → abre; `%` mal formado → `formato` | ✚✖ | C-14 | 🔴 (`formato`) |
 | L10 | Fragmento en mayúsculas → abre | ✚ | C-15 | 🔴 (`formato`) |
-| L11 | Un `8`, `0`, `1` o `@` pegado al final de la carga → `formato` | ✖ | §2 paso 3 | 🔴 (lo ignora y abre) |
+| L11 | Enlace `s2-` con un `8`, `0`, `1` o `@` pegado al final → `formato`. Bloque `SOBRE2.` que termina en `8`, `9`, `0` o `1` → abre (es carga); bloque con `@` o `+` pegado → `formato` | ✖✚ | §2 paso 3 | 🔴 (el enlace lo ignora y abre) |
 
 ### X · Robustez del núcleo
 
@@ -215,7 +217,7 @@ Ficheros versionados en `tests/vectores/`, copiados de **Wycheproof** (C2SP/wych
 | P7 | Texto descifrado: difuminado al aparecer, y vacío a los 60 s (reloj simulado) | ✚✖ | §4.7 | ⚪ |
 | P8 | Cada código de error muestra su mensaje; `incompleto` no menciona la clave | ✖ | §4.4 | 🔴 (no existe `incompleto`) |
 
-**Recuento (v2):** 47 filas · 28 negativas o mixtas · 15 en rojo en el prototipo · 10 sin poder probar todavía · 4 en verde solo comprobadas a mano (P1, P2, P3, P6).
+**Recuento (v3):** 48 filas · 28 negativas o mixtas · 16 en rojo en el prototipo · 10 sin poder probar todavía · 4 en verde solo comprobadas a mano (P1, P2, P3, P6).
 
 ---
 
@@ -269,3 +271,20 @@ Ronda 1 · carril vivo · presupuesto consumido 6/6 (2 A). Sin código: las resp
 | C1 | **aceptado** | §4.9 reescrito (codificaciones del mismo binario). R4 con cifra exacta (3453 caracteres; se ha comprobado el cálculo de la auditoría). X2 se funde en X1. L7 se elimina por duplicar T4. | R4, X1 |
 
 **Al backlog** (notas de la auditoría, sin reabrir nada): BL-1 a BL-4.
+
+---
+
+## 10. Respuesta a la ronda 2 de auditoría · cierre del bloque (regla 5)
+
+Ronda 2 · carril vivo · presupuesto consumido 6/6 (2 A). Se elige la versión correcta más simple (regla 5).
+
+| id | estado | qué cambia | fila |
+|---|---|---|---|
+| R2-1 | **aceptado con test** | Confirmado: en 300 bloques generados aparecen como último carácter los 64 de base64url, incluidos `0`, `1`, `8` y `9`. El alfabeto de la carga, y por tanto qué es «ajeno», depende del marcador (§2 paso 3). | L11 |
+| R2-2 | **aceptado con test** | La carga se lee por líneas y se toma la concatenación más larga con longitud válida. Reconstruye el enlace partido y deja fuera la prosa de la línea siguiente. | L3b |
+| R2-3 | **aplazado** → BL-5 | `%XX` solo sobre el fragmento, no sobre toda la entrada. | L9b (en el backlog) |
+| R2-4 | **aplazado** → BL-6 | `n − 1` con UTF-8 multibyte: decidir si la secuencia partida da `formato`. | F6b (en el backlog) |
+| R2-5 | **aceptado** | L4 deja de decir «nunca» y remite al residuo. | L4 |
+| R2-6 | **aceptado en parte** | §4.10 reescrito; orden de `cifrar` fijado (`vacio`, `grande`, `clave-corta`). La entrada con `#s2-` y `SOBRE2.` a la vez ya es BL-3. | — |
+
+**Bloque cerrado.** Lo que sigue es código contra esta especificación, y los hallazgos se miden contra ella, no contra el prototipo.

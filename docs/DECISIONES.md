@@ -10,6 +10,10 @@ Diego elige Sobre cifrado como la herramienta que sigue al kit. A diferencia de 
 - La ronda 0 se audita igual que si no hubiera código. Que el prototipo pase o falle una fila no es un argumento sobre la especificación.
 - La verdad del núcleo está en tablas fijas (Wycheproof y RFC 4648), que nacen congeladas en `tests/vectores/`.
 
+## 16-12-2026 · Bloque de especificación cerrado
+
+La ronda 0 se cierra tras dos rondas de auditoría (regla 5): 12 hallazgos, de los que 10 se aceptan y 2 se aplazan (BL-5 y BL-6, ambos B). Especificación vigente: `docs/RONDA-0.md` v3. Los hallazgos de código se miden contra ella.
+
 ## Pendientes
 
-Los criterios C-1 a C-12 de `docs/RONDA-0.md` §6 esperan decisión de Diego. Al decidirlos, cada uno se convierte en una entrada fechada en este archivo.
+Los criterios C-1 a C-15 de `docs/RONDA-0.md` §6 esperan decisión de Diego. Al decidirlos, cada uno se convierte en una entrada fechada en este archivo.
