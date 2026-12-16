@@ -1,6 +1,6 @@
 # Ronda 0 · Especificación de Sobre cifrado
 
-Fecha: 16-12-2026 · Carril: **vivo** (regla 0) · Estado: **pendiente de auditoría**
+Fecha: 16-12-2026 · Carril: **vivo** (regla 0) · Estado: **v2, tras la ronda 1 de auditoría** (respuesta en §9)
 
 Esta ronda fija qué hace la herramienta, qué entradas recibe en la vida real, qué cuenta como salida incorrecta y con qué tests se demuestra. No se discute el alcance (regla 0): si una fila cambia de resultado según la opinión de alguien, está marcada como **C-n** y se decide en `DECISIONES.md`.
 
@@ -34,15 +34,38 @@ El núcleo es un módulo ES sin DOM ni red, importable desde Node ≥ 20. Para q
 
 | Función | Entrada | Salida | Errores |
 |---|---|---|---|
-| `derivar(clave, sal, iteraciones, bytes)` | texto, `Uint8Array`, entero, entero | `Uint8Array` (PBKDF2-HMAC-SHA256) | — |
+| `derivar(clave, sal, iteraciones, bytes)` | texto **sin normalizar**, `Uint8Array`, entero, entero | `Uint8Array` (PBKDF2-HMAC-SHA256 sobre los bytes UTF-8 de `clave`, tal cual) | — |
 | `sellar(llave, iv, aad, datos)` | bytes de 32, 12, n, m | `cifrado ‖ etiqueta(16)` (AES-256-GCM) | — |
 | `abrir(llave, iv, aad, sellado)` | ídem | `datos` | `clave` si la etiqueta no cuadra |
 | `cifrar(texto, clave, ttl, ahora)` | texto, texto, ms (0 = nunca), ms | `"SOBRE2." + base64url` | `vacio`, `grande`, `clave-corta` |
 | `descifrar(entrada, clave, ahora)` | enlace, fragmento o bloque; texto; ms | `{ texto, caduca }` | `formato`, `incompleto`, `clave`, `caducado` |
 | `aEnlace(bloque)` / `deEnlace(entrada)` | — | fragmento `s2-…` ↔ bloque | `formato` |
-| `generarClave(aleatorio?)` | fuente de bytes opcional (para tests) | `xxxx-xxxx-xxxx-xxxx-xxxx` | — |
+| `generarClave(aleatorio?)` | fuente de bytes opcional (para tests) | `xxxx-xxxx-xxxx-xxxx-xxxx` con el alfabeto de claves | — |
 
 **Conjunto cerrado de errores:** `formato`, `incompleto`, `clave`, `caducado`, `vacio`, `grande`, `clave-corta`. Cualquier otra excepción que salga del núcleo es un fallo.
+
+### Normalización de la clave (B1)
+
+`normalizar(c) = c.normalize("NFC").trim()`. Se aplica **solo** en `cifrar` y `descifrar`, antes de llamar a `derivar`. `derivar` es la primitiva desnuda: T1 prueba PBKDF2 puro. El orden es: normalizar, después medir. La longitud se mide en **puntos de código** de la clave ya normalizada (`[...c].length`), no en unidades UTF-16.
+
+### Alfabeto de claves (A2)
+
+`abcdefghjkmnpqrstuvwxyz23456789`: 31 símbolos, que son `a–z` sin `i`, `l` ni `o`, más `2–9` (sin `0` ni `1`). Muestreo sin sesgo: se descarta todo byte ≥ `floor(256/31)·31 = 248`. Expresión regular exacta: `^([a-hjkmnp-z2-9]{4}-){4}[a-hjkmnp-z2-9]{4}$`.
+
+### Extracción y comprobaciones de `descifrar`, en este orden (A1, B2, B3)
+
+1. **Decodificar `%XX`** si los hay (`decodeURIComponent`; si falla → `formato`).
+2. **Localizar el marcador:** `#s2-`, `s2-` al principio, o `SOBRE2.` al principio. Para `s2-` no se distinguen mayúsculas. Sin marcador → `formato`. Cualquier otro prefijo o versión → `formato`, antes de hacer ninguna cuenta.
+3. **Tomar la carga:** la secuencia más larga de caracteres del alfabeto (base32 sin distinguir mayúsculas, o base64url) y saltos de línea (`\r`, `\n`), que se eliminan. La carga termina en el primer carácter que no sea de ese conjunto:
+   - si es un espacio, un tabulador o uno de `. , ; : ! ? ) ] } > " ' » …`, lo que sigue **se ignora**;
+   - si es cualquier otro carácter (`0`, `1`, `8`, `9`, `@`…) pegado a la carga → `formato`.
+4. **Longitud → `incompleto`.** Si el número de caracteres tiene un resto imposible (base32: 1, 3 o 6 módulo 8; base64url: 1 módulo 4), o si el binario decodificado no mide `28 + 64·k + 16` con `k ≥ 1` → `incompleto`. **Todo problema de longitud es `incompleto`**, así que cortar el enlace da el mismo error sea cual sea `k`.
+5. **Codificación canónica → `formato`.** Los bits sobrantes del último carácter tienen que ser 0. Esto se comprueba después de la longitud, porque un enlace cortado deja bits sobrantes que no son 0 y no debe dar `formato`.
+6. **GCM → `clave`.**
+7. **Coherencia interna → `formato`:** `12 + n ≤ datos` y `datos = 64·⌈(12 + n)/64⌉`, es decir, un relleno entre 0 y 63.
+8. **Caducidad → `caducado`.**
+
+**Residuo conocido de L4:** si un corte quita exactamente 64·j bytes, la longitud vuelve a ser válida. Entonces el resultado es `formato` (si los bits sobrantes no son 0) o `clave` (si lo son). Pasa solo con cortes de 102 o 103 caracteres por cada 64 bytes, y queda documentado en lugar de resuelto.
 
 ### Formato SOBRE2
 
@@ -55,7 +78,7 @@ enlace: <página>#s2-<base32 RFC 4648, minúsculas, sin "=">
 bloque: SOBRE2.<base64url RFC 4648 §5, sin "=">
 ```
 
-Longitud válida del binario: `28 + 64·k + 16`, con `k ≥ 1`. Cualquier otra longitud es `incompleto` (si es menor que la siguiente válida) o `formato`.
+Longitud válida del binario: `28 + 64·k + 16`, con `k ≥ 1`. Cualquier otra longitud es `incompleto` (paso 4).
 
 ---
 
@@ -71,6 +94,9 @@ Longitud válida del binario: `28 + 64·k + 16`, con `k ≥ 1`. Cualquier otra l
 | Enlace copiado a medias | Selección incompleta en el móvil |
 | Enlace con un salto de línea o espacios en medio | Copiado desde un correo o una nota con ajuste de línea |
 | Enlace con `?utm=…` delante del `#` | Apps que añaden parámetros de seguimiento |
+| Enlace seguido de un punto, una coma o un paréntesis | «Ábrelo aquí: https://…#s2-….» escrito a mano |
+| Fragmento codificado con `%XX` | *Sospecho* que algunas apps lo hacen; no está verificado (regla 2) |
+| Fragmento en mayúsculas | Copiado de un cartel o de un sistema que pasa todo a mayúsculas |
 | Solo el fragmento `s2-…` o solo el bloque `SOBRE2.…` | Copia parcial o uso del bloque suelto |
 | Texto con emojis o en varias líneas | `usuario\ncontraseña` |
 | Texto vacío o enorme (un documento pegado por error) | Error de uso |
@@ -91,7 +117,8 @@ Es incorrecta cualquier salida en la que:
 6. El texto en claro o la clave salen de la página: en la URL, en el mensaje de WhatsApp, en `localStorage`/`sessionStorage`, o por la red.
 7. El texto descifrado sigue en pantalla pasados 60 s, o el original sigue en el campo después de cifrar.
 8. El núcleo lanza una excepción que no es del conjunto cerrado.
-9. Dos enlaces distintos dan el mismo sobre (codificación no canónica), según C-3.
+9. Dos codificaciones distintas del mismo binario se aceptan como el mismo sobre (codificación no canónica, C-3). Si se aceptan mayúsculas (C-15), no cuentan como codificación distinta.
+10. Un sobre fabricado se abre y devuelve un texto cortado, porque `n` no cuadra con el relleno (B2).
 
 ---
 
@@ -105,7 +132,7 @@ Ficheros versionados en `tests/vectores/`, copiados de **Wycheproof** (C2SP/wych
 
 | id | Qué | Tipo | Verdad | Prototipo |
 |---|---|---|---|---|
-| T1 | `derivar` reproduce los 60 vectores `pbkdf2_hmacsha256_test.json` | ✚ | Wycheproof | ⚪ |
+| T1 | `derivar` reproduce los 60 vectores `pbkdf2_hmacsha256_test.json`, con la contraseña tal cual (sin normalizar) | ✚ | Wycheproof | ⚪ |
 | T2 | `sellar`/`abrir` reproducen los 39 vectores válidos de `aes_gcm_test.json` con llave 256, IV 96, etiqueta 128 | ✚ | Wycheproof | ⚪ |
 | T3 | `abrir` rechaza con `clave` los 27 vectores inválidos (etiqueta modificada) del mismo grupo | ✖ | Wycheproof | ⚪ |
 | T4 | base32: los 7 vectores RFC 4648 §10, en minúsculas y sin `=`, de ida y de vuelta | ✚ | RFC 4648 | 🟢 |
@@ -118,10 +145,10 @@ Ficheros versionados en `tests/vectores/`, copiados de **Wycheproof** (C2SP/wych
 |---|---|---|---|---|
 | F1 | Longitud del binario = `28 + 64·k + 16` para n = 0…200 | ✚ | §2 | 🟢 |
 | F2 | Frontera de relleno: n = 52 → k = 1; n = 53 → k = 2 | ✚ | §2 | 🟢 |
-| F3 | Cambiar `SOBRE2` por `SOBRE1` o por otra versión en el bloque → error | ✖ | AAD | 🟢 |
+| F3 | Cambiar `SOBRE2` por `SOBRE1`, `SOBRE3` o `s3-` → `formato`, antes de derivar (comprobable: no tarda lo que PBKDF2) | ✖ | §2 paso 2 | 🔴 (`SOBRE1` da `clave`) |
 | F4 | Dos cifrados del mismo texto con la misma clave → sal, IV y bloque distintos | ✚ | §2 | 🟢 |
 | F5 | Cambiar un bit en cada zona (sal, IV, cifrado, etiqueta) → `clave` | ✖ | GCM | 🟢 |
-| F6 | Sobre bien autenticado con `n` mayor que los datos (fabricado con `sellar`) → `formato` | ✖ | §2 | ⚪ |
+| F6 | Sobres bien autenticados fabricados con `sellar`: `n` mayor que los datos → `formato`; `n − 64` (relleno de 64 o más) → `formato`; `n − 1` dentro del mismo bloque → abre con `n − 1` caracteres (es un sobre legítimo distinto) | ✖✚ | §2 paso 7 | ⚪ |
 | F7 | Bloque con relleno `=`, caracteres fuera del alfabeto o vacío → `formato` | ✖ | RFC 4648 | 🟢 |
 
 ### R · Ida y vuelta
@@ -131,7 +158,7 @@ Ficheros versionados en `tests/vectores/`, copiados de **Wycheproof** (C2SP/wych
 | R1 | ASCII, UTF-8 con `ñ €`, emoji y saltos de línea: sale idéntico | ✚ | — | 🟢 |
 | R2 | Texto vacío → `vacio` al cifrar | ✖ | C-12 | 🔴 (lo cifra) |
 | R3 | Texto en el límite de C-4 → cifra; límite + 1 byte → `grande` | ✖ | C-4 | 🔴 (sin límite) |
-| R4 | El enlace del texto de tamaño máximo no supera la longitud fijada en C-4 | ✚ | C-4 | 🔴 |
+| R4 | 2048 bytes → sobre de 2156 bytes y fragmento `s2-…` de 3453 caracteres exactos | ✚ | C-4, §2 | 🔴 (sin límite) |
 
 ### K · Clave
 
@@ -141,9 +168,9 @@ Ficheros versionados en `tests/vectores/`, copiados de **Wycheproof** (C2SP/wych
 | K2 | `contraseña` en NFC al cifrar y en NFD al abrir → abre | ✚ | C-1 | 🔴 (`clave`) |
 | K3 | Clave con espacios al principio o al final → abre | ✚ | C-1 | 🔴 (`clave`) |
 | K4 | La misma clave con una mayúscula cambiada → `clave` | ✖ | C-1 | 🟢 |
-| K5 | Clave de 11 caracteres (tras normalizar) → `clave-corta` al cifrar; de 12 → cifra | ✖ | C-6 | 🔴 (solo lo comprueba la interfaz) |
-| K6 | `generarClave`: formato `([a-z2-9]{4}-){4}[a-z2-9]{4}`, solo el alfabeto sin ambigüedades | ✚ | §2 | 🟢 |
-| K7 | `generarClave` con una fuente que entrega bytes ≥ 248: los descarta (muestreo sin sesgo); con el `%` directo, el test se pone rojo | ✖ | §2 | ⚪ |
+| K5 | 11 caracteres → `clave-corta`; 12 → cifra; 11 útiles con un espacio a cada lado → `clave-corta` (separa «normalizar y medir» de «medir y normalizar»); 12 con espacios → cifra; 12 puntos de código de los que uno es un emoji (13 unidades UTF-16) → cifra, y 11 con emoji → `clave-corta` | ✖ | C-6, §2 | 🔴 (solo lo comprueba la interfaz) |
+| K6 | `generarClave`: casa con `^([a-hjkmnp-z2-9]{4}-){4}[a-hjkmnp-z2-9]{4}$` en 10 000 generaciones (nunca `i`, `l`, `o`, `0`, `1`) | ✚✖ | §2 | 🟢 |
+| K7 | `generarClave` con una fuente determinista: 247 → `9` (último símbolo) y se usa; 248 a 255 → se descartan. Mutaciones: `%` directo, umbral 238 o 256 → rojo | ✖ | §2 | ⚪ |
 
 ### E · Caducidad
 
@@ -160,18 +187,20 @@ Ficheros versionados en `tests/vectores/`, copiados de **Wycheproof** (C2SP/wych
 |---|---|---|---|---|
 | L1 | URL completa, solo `#s2-…`, solo `s2-…` o el bloque `SOBRE2.…` → abren | ✚ | §2 | 🟢 |
 | L2 | `?utm=x` u otra ruta delante del `#` → abre (solo cuenta el fragmento) | ✚ | §2 | 🟢 |
-| L3 | Saltos de línea o espacios dentro del enlace → abre | ✚ | C-2 | 🔴 (`formato`) |
-| L4 | Enlace al que le faltan caracteres del final → `incompleto`, **nunca** `clave` | ✖ | §2, §4.4 | 🔴 (`clave`) |
+| L3 | Saltos de línea dentro del enlace → abre. Un espacio dentro → lo que sigue se ignora → `incompleto` | ✚✖ | C-2, §2 paso 3 | 🔴 (`formato`) |
+| L4 | Cortar 1, 2, 3… 101 caracteres del final con k = 1, 2, 3, 4 y 5 (los cinco restos válidos: 5, 4, 2, 0, 7) → `incompleto` siempre, **nunca** `formato` ni `clave`. Lo mismo con el bloque `SOBRE2.` | ✖ | §2 paso 4, §4.4 | 🔴 (`clave` siempre) |
 | L5 | base32 no canónico (`mz` en lugar de `my`) → `formato` | ✖ | C-3 | 🔴 (lo acepta) |
-| L6 | Longitud base32 imposible (resto de 1, 3 o 6 caracteres) → `formato` | ✖ | RFC 4648 | 🔴 (lo descarta en silencio) |
-| L7 | El fragmento solo usa `[a-z2-7]`, tras `s2-` | ✚ | §2 | 🟢 |
+| L6 | Restos imposibles (base32: 1, 3, 6 módulo 8; base64url: 1 módulo 4) → `incompleto` | ✖ | §2 paso 4 | 🔴 (`clave`) |
+| L8 | Enlace seguido de `.`, `,`, `)`, `»` o `…`, o de un espacio y más texto → abre | ✚ | C-13 | 🟢 |
+| L9 | Fragmento con `%XX` (todo o parte, incluido `%73%32-`) → abre; `%` mal formado → `formato` | ✚✖ | C-14 | 🔴 (`formato`) |
+| L10 | Fragmento en mayúsculas → abre | ✚ | C-15 | 🔴 (`formato`) |
+| L11 | Un `8`, `0`, `1` o `@` pegado al final de la carga → `formato` | ✖ | §2 paso 3 | 🔴 (lo ignora y abre) |
 
 ### X · Robustez del núcleo
 
 | id | Qué | Tipo | Verdad | Prototipo |
 |---|---|---|---|---|
-| X1 | 1000 entradas aleatorias (texto, bytes, prefijos válidos con basura) → solo errores del conjunto cerrado | ✖ | §2 | ⚪ (sin `incompleto`) |
-| X2 | `descifrar` nunca devuelve texto junto a un error | ✖ | §4.1 | 🟢 |
+| X1 | 1000 entradas aleatorias (texto, bytes, prefijos válidos con basura) → solo errores del conjunto cerrado, y nunca texto junto a un error | ✖ | §2, §4.1 | ⚪ (sin `incompleto`) |
 
 ### P · Página (prueba de humo en un navegador real, ver C-9)
 
@@ -186,7 +215,7 @@ Ficheros versionados en `tests/vectores/`, copiados de **Wycheproof** (C2SP/wych
 | P7 | Texto descifrado: difuminado al aparecer, y vacío a los 60 s (reloj simulado) | ✚✖ | §4.7 | ⚪ |
 | P8 | Cada código de error muestra su mensaje; `incompleto` no menciona la clave | ✖ | §4.4 | 🔴 (no existe `incompleto`) |
 
-**Recuento:** 45 filas · 25 negativas o mixtas · 11 en rojo en el prototipo · 10 sin poder probar todavía · 4 en verde solo comprobadas a mano (P1, P2, P3, P6).
+**Recuento (v2):** 47 filas · 28 negativas o mixtas · 15 en rojo en el prototipo · 10 sin poder probar todavía · 4 en verde solo comprobadas a mano (P1, P2, P3, P6).
 
 ---
 
@@ -197,7 +226,7 @@ Cada uno tiene una propuesta. Lo que decida Diego se anota en `DECISIONES.md` co
 | id | Pregunta | Propuesta | Filas |
 |---|---|---|---|
 | C-1 | ¿Se normaliza la clave? | Sí: Unicode NFC y recortar espacios en los extremos. Mayúsculas y minúsculas siguen distinguiéndose. | K2–K4 |
-| C-2 | ¿Se toleran espacios y saltos de línea dentro del enlace pegado? | Sí: se eliminan antes de decodificar. | L3 |
+| C-2 | ¿Se toleran espacios y saltos de línea dentro del enlace pegado? | Saltos de línea sí (ajuste de línea al copiar). Un espacio termina la carga, para poder ignorar el texto que venga detrás (C-13). | L3 |
 | C-3 | ¿Se acepta base32 no canónico? | No: un sobre, un enlace. | L5 |
 | C-4 | Tamaño máximo del texto | 2048 bytes UTF-8 (≈ 3 400 caracteres de enlace). | R3, R4 |
 | C-5 | Iteraciones de PBKDF2 | 600 000 (OWASP 2023), fijas por versión de formato: cambiarlas exige SOBRE3. | Formato |
@@ -208,6 +237,9 @@ Cada uno tiene una propuesta. Lo que decida Diego se anota en `DECISIONES.md` co
 | C-10 | Arnés | No se copia `tests/cargar.js` del kit: el núcleo es un módulo ES que Node importa directamente. Sí se copian la CI, el mínimo de tests y el informe JUnit. | Infraestructura |
 | C-11 | Formato SOBRE1 del prototipo | Se elimina: nunca se publicó y mantenerlo amplía la superficie sin beneficio. | — |
 | C-12 | Texto vacío | Error `vacio` en el núcleo, no solo en la interfaz. | R2 |
+| C-13 | Puntuación o texto después del enlace | Se ignora lo que vaya tras un espacio o tras `. , ; : ! ? ) ] } > " ' » …` | L8 |
+| C-14 | Fragmento con `%XX` | Se decodifica antes de todo lo demás | L9 |
+| C-15 | base32 en mayúsculas | Se acepta (RFC 4648 lo define en mayúsculas); la forma canónica que se genera sigue siendo en minúsculas | L10 |
 
 ---
 
@@ -215,8 +247,25 @@ Cada uno tiene una propuesta. Lo que decida Diego se anota en `DECISIONES.md` co
 
 - **Congelado:** los ficheros de `tests/vectores/` y las filas T1–T6.
 - **Vivo:** núcleo, formato, interfaz, CI, README.
-- **Criterio:** C-1 a C-12, hasta que se decidan.
+- **Criterio:** C-1 a C-15, hasta que se decidan.
 
 ## 8. Lo que esta ronda no decide
 
 El diseño visual (ya alineado con las demás herramientas), los textos de la interfaz y el README. Son C (regla 3) y no bloquean.
+
+---
+
+## 9. Respuesta a la ronda 1 de auditoría (regla 11)
+
+Ronda 1 · carril vivo · presupuesto consumido 6/6 (2 A). Sin código: las respuestas son cambios en esta especificación, y «test» quiere decir la fila que lo demuestra.
+
+| id | estado | qué cambia | fila |
+|---|---|---|---|
+| A1 | **aceptado con test** | Confirmado: con k = 1 el enlace tiene resto 5 y con k = 2, resto 4, así que el mismo corte daba `incompleto` o `formato` según la longitud. Ahora **todo problema de longitud es `incompleto`** (§2 paso 4), y la comprobación canónica va después de la de longitud. F3 queda fijado en `formato` y se comprueba antes de derivar. El residuo de los cortes de exactamente 64·j bytes queda documentado. | L4 (k = 1…5, cortes de 1 a 101), L6, F3 |
+| A2 | **aceptado con test** | El alfabeto no estaba definido en §2, y la expresión de K6 (`[a-z2-9]`, 34 símbolos) contradecía el umbral de K7, pensado para 31. Se fija el alfabeto exacto de 31 símbolos, con la expresión regular exacta, y K7 pasa a probar las fronteras 247 y 248. El prototipo ya generaba con 31: el error estaba en la especificación. | K6, K7 |
+| B1 | **aceptado con test** | `normalizar` vive en `cifrar` y `descifrar`; `derivar` recibe la contraseña tal cual. El orden es normalizar y después medir, y se mide en puntos de código. | T1, K5 (pares de 11 y 12 con espacios y emoji) |
+| B2 | **aceptado con test** | `descifrar` exige que `datos = 64·⌈(12 + n)/64⌉` (§2 paso 7). | F6 (`n − 64` → `formato`; `n − 1` → abre) |
+| B3 | **aceptado con test** | Tres entradas nuevas en §3. Lo que dependía de opinión pasa a ser criterio (C-13, C-14, C-15). El uso de `%XX` por parte de las apps queda como «sospecho» (regla 2). Además, en el prototipo, un carácter ajeno pegado a la carga se ignoraba y el sobre abría: se añade L11. | L8, L9, L10, L11 |
+| C1 | **aceptado** | §4.9 reescrito (codificaciones del mismo binario). R4 con cifra exacta (3453 caracteres; se ha comprobado el cálculo de la auditoría). X2 se funde en X1. L7 se elimina por duplicar T4. | R4, X1 |
+
+**Al backlog** (notas de la auditoría, sin reabrir nada): BL-1 a BL-4.
