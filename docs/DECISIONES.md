@@ -33,3 +33,13 @@ Diego acepta las 15 propuestas de `docs/RONDA-0.md` §6. Las de C-1, C-4 y C-8 l
 - **C-13 Puntuación o texto tras el enlace:** se ignora lo que vaya tras un espacio o tras `. , ; : ! ? ) ] } > " ' » …`.
 - **C-14 `%XX`:** se decodifica (con el alcance que fije BL-5).
 - **C-15 Mayúsculas en base32:** se aceptan; se genera en minúsculas.
+
+## 16-12-2026 · Interpretaciones de la especificación v3 al implementarla (regla 10)
+
+Donde la especificación no dice nada o se contradice, la implementación elige esto. La auditoría puede impugnarlo en la ronda de código.
+
+1. **F7 frente al paso 4.** F7 dice «bloque vacío → `formato`», pero el paso 4 (A1) dice que todo problema de longitud es `incompleto`. Manda el paso 4: `SOBRE2.` vacío → `incompleto`. F7 se prueba así.
+2. **F1 empieza en n = 1.** n = 0 es `vacio` desde C-12.
+3. **Línea vacía en el paso 3.** Una línea vacía (o que no empieza por carga) termina la lectura y no aporta tramo. Así, `enlace⏎⏎Un saludo` abre.
+4. **`derivar` acepta también bytes**, además de texto. Los vectores de Wycheproof traen contraseñas en hexadecimal que no siempre son UTF-8 válido. `cifrar` y `descifrar` solo le pasan texto normalizado, así que la superficie de uso no cambia.
+5. **Fila añadida F8 (C-5).** Ninguna fila fijaba las iteraciones ni el AAD de `cifrar`: T1 prueba `derivar` con las iteraciones de cada vector. F8 abre un sobre con `node:crypto`, una implementación independiente, usando 600 000 iteraciones y el AAD «SOBRE2». Mutaciones M20 y M21.

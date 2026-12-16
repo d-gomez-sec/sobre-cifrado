@@ -1,5 +1,5 @@
 // sobre-cifrado · interfaz. Toda la criptografía vive en crypto.js.
-import { enc, dec, toHash, genKey, bits, HP, P1, P2 } from './crypto.js';
+import { cifrar, descifrar, aEnlace, generarClave, bits, MARCA, BLOQUE, MAX_BYTES, MIN_CLAVE } from './crypto.js';
 
 const $ = id => document.getElementById(id);
 const WIPE = 60; // segundos que el texto descifrado permanece en pantalla
@@ -9,6 +9,15 @@ const KH = 'Las claves generadas tienen unos 99 bits de entropía y solo usan mi
 
 // Los enlaces apuntan a la dirección desde la que se sirve la página (GitHub Pages, un servidor local…).
 const baseUrl = () => /^https?:$/.test(location.protocol) ? location.origin + location.pathname : PAGES;
+// Un mensaje por cada código del conjunto cerrado (fila P8).
+const MENSAJES = {
+  vacio: 'Escribe el texto secreto.',
+  grande: `El texto supera el máximo de ${MAX_BYTES} bytes (unos ${MAX_BYTES} caracteres sin tildes). Divídelo en varios sobres.`,
+  'clave-corta': `La clave debe tener al menos ${MIN_CLAVE} caracteres (sin contar espacios en los extremos).`,
+  formato: 'Eso no parece un enlace o bloque de Sobre cifrado. Comprueba que lo has pegado entero y sin cambios.',
+  incompleto: 'Al enlace le falta un trozo: parece cortado al copiarlo. Pide que te lo reenvíen.',
+  clave: 'Clave incorrecta, o el sobre ha sido modificado.',
+};
 const fmt = ms => new Date(ms).toLocaleString('es-ES', { dateStyle: 'medium', timeStyle: 'short' });
 const say = (el, t, cls = '') => { el.textContent = t; el.className = 'msg ' + cls; };
 
@@ -65,18 +74,18 @@ function startWipe(base) {
 // ---------- cifrar ----------
 $('doEnc').addEventListener('click', async () => {
   const t = $('plain').value, k = $('k1').value, ttl = +$('ttl').value;
-  if (!t) { say($('encMsg'), 'Escribe el texto secreto.', 'err'); return; }
-  if (k.length < 12) { say($('encMsg'), 'La clave debe tener al menos 12 caracteres.', 'err'); return; }
   say($('encMsg'), 'Cifrando…');
   try {
-    const blob = await enc(t, k, ttl), link = baseUrl() + '#' + toHash(blob);
+    const blob = await cifrar(t, k, ttl), link = baseUrl() + '#' + aEnlace(blob);
     $('encOut').textContent = blob;
     $('linkOut').textContent = link;
     $('wa').href = 'https://wa.me/?text=' + encodeURIComponent('Te envío un sobre cifrado. Ábrelo aquí y escribe la clave que te diré por otro canal:\n' + link);
     $('wa').setAttribute('aria-disabled', 'false');
     $('plain').value = '';
     say($('encMsg'), `Listo${ttl ? ', caduca el ' + fmt(Date.now() + ttl) : ''}. He vaciado el texto original. Envía el enlace y di la clave por otro canal.`, 'ok');
-  } catch { say($('encMsg'), 'Tu navegador no permite cifrar aquí (hace falta HTTPS o localhost).', 'err'); }
+  } catch (e) {
+    say($('encMsg'), MENSAJES[e.code] || 'Tu navegador no permite cifrar aquí (hace falta HTTPS o localhost).', 'err');
+  }
 });
 
 // ---------- descifrar ----------
@@ -85,17 +94,15 @@ $('doDec').addEventListener('click', async () => {
   if (!c || !k) { say($('decMsg'), 'Pega el enlace o el bloque y escribe la clave.', 'err'); return; }
   wipeDec(); say($('decMsg'), 'Descifrando…');
   try {
-    const r = await dec(c, k);
-    $('decOut').textContent = r.text;
+    const r = await descifrar(c, k);
+    $('decOut').textContent = r.texto;
     $('show').disabled = false;
-    startWipe(`Descifrado${r.exp ? ' (caduca el ' + fmt(r.exp) + ')' : ''}.`);
+    startWipe(`Descifrado${r.caduca ? ' (caduca el ' + fmt(r.caduca) + ')' : ''}.`);
   } catch (e) {
-    const m = {
-      formato: 'Eso no parece un enlace o bloque SOBRE completo.',
-      caducado: `La clave es correcta, pero este sobre caducó el ${e.exp ? fmt(e.exp) : '?'}. Pide uno nuevo.`,
-      clave: 'Clave incorrecta o sobre modificado.',
-    };
-    say($('decMsg'), m[e.code] || 'No se pudo descifrar.', 'err');
+    const m = e.code === 'caducado'
+      ? `La clave es correcta, pero este sobre caducó el ${fmt(e.caduca)}. Pide uno nuevo.`
+      : MENSAJES[e.code] || 'No se pudo descifrar.';
+    say($('decMsg'), m, 'err');
   }
 });
 
@@ -103,7 +110,7 @@ $('doDec').addEventListener('click', async () => {
 $('t-enc').addEventListener('click', () => tab('enc'));
 $('t-dec').addEventListener('click', () => tab('dec'));
 $('k1').addEventListener('input', meter);
-$('gen').addEventListener('click', () => { $('k1').value = genKey(); meter(); });
+$('gen').addEventListener('click', () => { $('k1').value = generarClave(); meter(); });
 $('show').addEventListener('click', () => {
   const v = $('decOut').classList.toggle('veiled');
   $('show').textContent = v ? 'Mostrar' : 'Ocultar';
@@ -120,13 +127,13 @@ $('clrEnc').addEventListener('click', () => {
 });
 $('cipher').addEventListener('input', () => {
   const v = $('cipher').value.trim();
-  if (v.startsWith(P1) || v.startsWith(P2) || v.includes('#' + HP)) tab('dec');
+  if (v.startsWith(BLOQUE) || /^s2-|#s2-/i.test(v)) tab('dec');
 });
 
 // ---------- abrir un enlace recibido ----------
 function readHash() {
   const h = location.hash.slice(1);
-  if (!h.startsWith(HP)) return;
+  if (!/^(s2-|%73%32-)/i.test(h)) return;
   $('cipher').value = location.href;
   wipeDec(); tab('dec');
   say($('decMsg'), 'Sobre recibido. Escribe la clave que te han dicho y pulsa Descifrar.', 'ok');

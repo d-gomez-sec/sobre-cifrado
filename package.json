@@ -1,11 +1,13 @@
 {
   "name": "sobre-cifrado",
-  "version": "2.0.0",
+  "version": "3.0.0-rc",
   "private": true,
   "description": "Cifra secretos en el navegador y compártelos en un solo enlace. AES-256-GCM, sin servidor.",
   "type": "module",
   "scripts": {
     "test": "node --test tests/*.test.mjs",
+    "humo": "node tests/humo.mjs",
+    "mutaciones": "python3 scripts/mutaciones.py",
     "serve": "python3 -m http.server 8000"
   },
   "license": "MIT"

@@ -78,15 +78,22 @@ sal[16] · iv[12] · AES-GCM( caducidad[8] · longitud[4] · texto · relleno ) 
 ## Estructura del repositorio
 
 ```
-index.html                ← la página
-style.css                 ← estilos
-app.js                    ← interfaz (DOM, botones, borrado automático)
-crypto.js                 ← todo el cifrado; sin dependencias, sin acceso al DOM
-tests/crypto.test.mjs     ← tests del núcleo criptográfico
-.github/workflows/        ← ejecuta los tests en cada push
+index.html                  ← la página
+style.css                   ← estilos
+app.js                      ← interfaz (DOM, botones, borrado automático)
+crypto.js                   ← todo el cifrado; sin dependencias, sin acceso al DOM
+tests/vectores.test.mjs     ← filas T: vectores oficiales (Wycheproof, RFC 4648)
+tests/nucleo.test.mjs       ← filas F, R, K, E: formato, texto, clave, caducidad
+tests/enlace.test.mjs       ← filas L, X: enlaces reales y entradas aleatorias
+tests/humo.mjs              ← filas P: la página en un Chromium real (Playwright)
+tests/vectores/             ← tablas congeladas, con su SHA-256
+scripts/mutaciones.py       ← 27 mutaciones: cada una debe poner la suite en rojo
+docs/RONDA-0.md             ← especificación y matriz de tests
+docs/DECISIONES.md · BACKLOG.md · PROTOCOLO-REVISION.md
+.github/workflows/          ← tests, mínimos por grupo y humo en cada push
 ```
 
-El cifrado está separado de la interfaz a propósito: `crypto.js` se puede auditar en ~150 líneas y se prueba directamente con Node, sin navegador.
+El cifrado está separado de la interfaz a propósito: `crypto.js` se puede auditar sin leer el resto y se prueba directamente con Node, sin navegador.
 
 ---
 
@@ -98,13 +105,32 @@ El cifrado está separado de la interfaz a propósito: `crypto.js` se puede audi
 python3 -m http.server 8000     # sirve la carpeta actual en http://localhost:8000
 ```
 
-**Tests** (Node 20 o superior, sin instalar nada):
+**Tests del núcleo** (Node 20 o superior, sin instalar nada):
 
 ```bash
 node --test tests/*.test.mjs
 ```
 
-Cubren: ida y vuelta con UTF-8, clave incorrecta, manipulación de bytes, degradación de versión, caducidad, relleno, aleatoriedad de sal/IV, compatibilidad con el formato anterior, codificación del enlace, entradas inválidas y generación de claves.
+Cada test lleva delante el id de su fila en [`docs/RONDA-0.md`](docs/RONDA-0.md). Lo más importante que cubren:
+- los **136 vectores oficiales** de PBKDF2 y AES-GCM, incluidos 27 sobres manipulados que deben rechazarse;
+- un descifrador independiente (`node:crypto`) que fija las iteraciones y el AAD;
+- la clave con `ñ` escrita en Mac y en Android, y con espacios en los extremos;
+- enlaces cortados, partidos en líneas, en mayúsculas, con `%XX` o con texto detrás;
+- 1000 entradas aleatorias que solo pueden dar errores del conjunto cerrado.
+
+**Prueba de la página** en un navegador real:
+
+```bash
+npm install --no-save playwright@1.63.0     # instala Playwright sin crear package.json ni lockfile
+npx playwright install chromium             # descarga el navegador
+node tests/humo.mjs
+```
+
+**Mutaciones** (comprueban que los tests detectan de verdad lo que dicen detectar):
+
+```bash
+python3 scripts/mutaciones.py
+```
 
 ---
 
